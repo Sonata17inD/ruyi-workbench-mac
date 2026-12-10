@@ -1522,6 +1522,7 @@ function stewardWorkspaceRootFor(rawPath, config, opts) {
     ...(Array.isArray(config && config.stewardManagedWorkspaces) ? config.stewardManagedWorkspaces : []),
   ];
   for (const row of rows) {
+    if (row?.sessionOnly === true) continue;
     if (requireRead && row && row.read === false) continue;
     const root = String((row && row.path) || '');
     const key = lexical(root);

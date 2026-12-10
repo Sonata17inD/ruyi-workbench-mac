@@ -873,29 +873,6 @@ test('运行读取：同会话旧响应和换会话迟到失败都不能污染�
   host.remove();
 });
 
-// ── ⑨ 设置 → 工作区：删掉唯一一行 ─────────────────────────────────────────────────────────────
-// 删除按钮的处理器是 renderWorkspacePerms 里的一行内联接线（splice → syncPrimaryInput → 存 workspacePatch()），
-// 工厂不导出它；这里把那两个真函数原样切出来，在同一个上下文里按那一行的顺序跑。
-test('⑨ 工作区清单删到空：主工作区框跟着清空，补丁里不再把旧路径塞回去', () => {
-  const src = readJs('provider-settings.js');
-  const rmLine = sliceBlock(src, "rm.addEventListener('click',", '\n');
-  assert.match(rmLine, /splice\(i, 1\);\s*syncPrimaryInput\(\);[\s\S]*saveWorkspaces\(\)/, '删除 = splice → syncPrimaryInput → saveWorkspaces（存的是 workspacePatch()）');
-  const primary = { value: 'D:\\work\\only', tagName: 'INPUT' };
-  const ctx = {
-    state: { config: { workspaces: [{ path: 'D:\\work\\only', read: true, write: true, execute: true }], allowOutsideWorkspace: false } },
-    document: { activeElement: null },
-    $: id => (id === 'workspaceInput' ? primary : null),
-  };
-  vm.createContext(ctx);
-  vm.runInContext(`${functionBlock(src, 'syncPrimaryInput')}\n${functionBlock(src, 'workspacePatch')}\nthis.syncPrimaryInput = syncPrimaryInput; this.workspacePatch = workspacePatch;`, ctx);
-  ctx.state.config.workspaces.splice(0, 1);
-  ctx.syncPrimaryInput();
-  const patch = ctx.workspacePatch();
-  assert.equal(primary.value, '', '主工作区框清空');
-  assert.deepEqual(JSON.parse(JSON.stringify(patch.workspaces)), [], '清单真的空了（修前旧路径被当成主工作区塞回来）');
-  assert.equal(patch.defaultWorkspace, '');
-});
-
 // ── ⑫ 读数 ────────────────────────────────────────────────────────────────────────────────────
 test('⑫ fmtTokens / ctxLenBadge：999,500 起不出「1000K」', async () => {
   const { fmtTokens } = await load('util.js');

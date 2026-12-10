@@ -30,8 +30,13 @@ const ok = (c, l) => { if (c) console.log('PASS ' + l); else { fail++; console.l
 (async () => {
   let fx = null;
   try {
-    // 不给 defaultWorkspace：服务端缺省就是整个用户目录（夹具里 HOME＝fx.home）—— 与走查 #7 的现场一致。
-    fx = await startBrowserFixture({ ok, prefix: 'ruyi-onboard-ws-', config: { defaultWorkspace: undefined } });
+    // 模拟用户过去把整个家目录设为默认工作区的安装。
+    fx = await startBrowserFixture({ ok, prefix: 'ruyi-onboard-ws-', separateUserHome: true,
+      prepare: ({ home, request }) => {
+        const userHome = path.join(path.dirname(home), 'user');
+        return request('POST', '/api/config', { defaultWorkspace: userHome, workspaces: [{ path: userHome }] });
+      },
+    });
     const target = path.join(fx.root, 'my-folder');
     fs.mkdirSync(target, { recursive: true });
 

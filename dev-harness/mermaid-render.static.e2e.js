@@ -293,9 +293,13 @@ function buildContainer(doc, source = SOURCE) {
   };
   for (const theme of ['dark', 'light']) {
     const tokens = tokensOf(theme);
-    const vars = mod.mermaidThemeVariables(theme, 'X Font');
+    const style = { getPropertyValue: key => tokens[key.slice(2)] || '' };
+    const vars = mod.mermaidThemeVariables(theme, 'X Font', style);
+    const fallback = mod.mermaidThemeVariables(theme, 'X Font');
+    ok(fallback.background === tokens['panel-2'] && fallback.primaryColor === tokens.panel && fallback.primaryTextColor === tokens.ink,
+      `D1p ${theme}: 无样式的离屏环境仍使用如意主题`);
     ok(Object.keys(tokens).length > 10, `D1a ${theme}: 从 color-schemes.css 切到 token 块(${Object.keys(tokens).length} 个色值)`);
-    const anchors = { background: 'panel-2', primaryTextColor: 'ink', textColor: 'ink-2', lineColor: 'muted', tertiaryBorderColor: 'line-2' };
+    const anchors = { background: 'panel-2', primaryColor: 'panel', primaryBorderColor: 'line-2', taskBkgColor: 'accent', primaryTextColor: 'ink', textColor: 'ink-2', lineColor: 'muted', tertiaryBorderColor: 'line-2' };
     const drift = Object.entries(anchors).filter(([key, token]) => vars[key] !== tokens[token]);
     ok(drift.length === 0, `D1b ${theme}: 色板锚点与 token 一致(底=--panel-2、字=--ink/--ink-2、线=--muted)` + (drift.length ? ' → 漂移: ' + drift.map(([k, tk]) => `${k}=${vars[k]} vs --${tk}=${tokens[tk]}`).join(', ') : ''));
     ok(vars.darkMode === (theme === 'dark') && vars.fontFamily === 'X Font', `D1c ${theme}: darkMode 与字体随主题/参数走`);
@@ -322,13 +326,16 @@ function buildContainer(doc, source = SOURCE) {
       `D1m ${theme}: xychart 图例与数据标签用色板字色(修前回落成默认主题的 #131300)`);
     ok(/^#[0-9a-f]{6}$/i.test(vars.secondBkg || '') && /^#[0-9a-f]{6}$/i.test(vars.archGroupBorderColor || ''),
       `D1n ${theme}: 铁路图终结符底与架构图分组框显式给色`);
-    const css = mod.mermaidThemeCss(theme);
+    const css = mod.mermaidThemeCss(theme, vars);
     ok(css.includes(`.grid .tick line { stroke: ${vars.gridColor}; }`) && css.includes(`.lineWrapper line { stroke: ${vars.lineColor}; }`),
       `D1h ${theme}: themeCSS 把甘特网格线与时间线主轴改回色板线色`);
     ok(css.includes('.eventWrapper { filter: none; }') && css.includes(`.marker.zeroOrOne circle, .marker.zeroOrMore circle { fill: ${vars.background}; }`)
-      && (theme === 'light') !== css.includes('text[fill="#444444"]'),
-      `D1o ${theme}: themeCSS 补时间线事件框、ER 空心端点圈${theme === 'dark' ? '、C4 写死的 #444444' : ''}`);
+      && css.includes(`text[fill="#444444"] { fill: ${vars.textColor}; }`),
+      `D1o ${theme}: themeCSS 统一时间线、ER 端点和 C4 文本颜色`);
   }
+  const override = mod.mermaidThemeVariables('light', 'X Font', { getPropertyValue: key => key === '--panel' ? '#f5efde' : '' });
+  ok(override.primaryColor === '#f5efde' && override.actorBkg === '#f5efde' && override.packet.blockFillColor === '#f5efde',
+    'D1q 应用主题令牌的改动会传给不同图种');
   const weak = mod.MERMAID_CATEGORICAL.filter(color => contrast('#ffffff', color) < 4);
   ok(mod.MERMAID_CATEGORICAL.length === 12 && weak.length === 0, `D1i 12 个分类色压白字对比度都 ≥ 4:1` + (weak.length ? ' → ' + weak.join(',') : ''));
   ok(mod.mermaidSourceHash(SOURCE) === mod.mermaidSourceHash(SOURCE)

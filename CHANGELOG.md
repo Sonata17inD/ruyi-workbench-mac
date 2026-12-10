@@ -11,6 +11,10 @@ This file records user-facing release highlights; it does not replace the comple
 - Switching engines selects High reasoning effort. Upgrading also sets existing CLI and provider effort settings to High. Completed turns fold intermediate steps and keep the final answer visible.
 - 新对话默认使用如意管理目录下的 `workspace` 子目录，通常为 `~/Ruyi/workspace`。已有线程保留原工作目录。
 - New chats default to the `workspace` subfolder of the Ruyi managed folder, normally `~/Ruyi/workspace`. Existing threads keep their working directories.
+- 侧栏项目和工作区合为一份工作区清单。侧栏可以新建本机文件夹、添加已有目录、重命名和移除工作区，顶栏用于切换。旧项目会自动迁入。未归属的对话以及已移除工作区的对话集中在「默认」。
+- Sidebar projects and workspaces share one workspace list. Create a folder, add an existing one, rename or remove workspaces from the sidebar. Switch workspaces from the top bar. Earlier projects are migrated, and unassigned chats and chats from removed workspaces appear under Default.
+- Mermaid 图表、代码高亮和预览跟随如意的浅色和深色主题。图表放大时可随界面切换主题，SVG、PNG 和 HTML 导出会保存导出时的配色。
+- Mermaid diagrams, syntax highlighting and previews follow Ruyi’s light and dark themes. Enlarged diagrams update when the theme changes. SVG, PNG and HTML exports keep their colors at the time of export.
 
 ## 3.0.2 · 2026-11-23
 

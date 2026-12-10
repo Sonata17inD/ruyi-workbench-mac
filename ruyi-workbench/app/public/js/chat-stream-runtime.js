@@ -1084,10 +1084,8 @@ export function createChatStreamRuntime(deps = {}) {
     const badge = row && row.querySelector('.steered-badge');
     if (!badge) return;
     badge.textContent = t('chat.steerInjectedBadge');
-    badge.style.color = '#16a34a';
-    badge.style.fontWeight = '600';
-    badge.style.background = 'rgba(22,163,74,.1)';
-    setTimeout(() => { badge.style.color = ''; badge.style.fontWeight = ''; badge.style.background = ''; }, 3000);
+    badge.classList.add('is-injected');
+    setTimeout(() => badge.classList.remove('is-injected'), 3000);
   }
   // EC-D 56b: 构造 turn narrative 内的内嵌插话 segment(live renderSteeredMessage 与静态 renderStaticTurnNarrative 共享,
   //   确保流式与刷新后视觉一致)。用户插话原文用 textContent(不进 markdown,防 XSS 与引用断裂)。

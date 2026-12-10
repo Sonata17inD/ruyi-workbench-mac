@@ -14,7 +14,7 @@ import { polishMermaidSvg } from './mermaid-postprocess.js';
 //   4. 流式:聊天流式期间正文是纯文本节点,只有封段(sealLiveTextSegment)与整会话重绘才走 Markdown。
 //      重绘会重建 DOM,所以按「源码哈希 + 主题」在包裹节点上做缓存键,源码未变则跳过重渲染。
 //
-//   5. 主题:两套色板(MERMAID_PALETTES)对齐工作台 token;亮暗切换时已画好的图按新主题重画
+//   5. 主题:图表色板从工作台 token 生成;亮暗切换时已画好的图按新主题重画
 //      (watchThemeChanges),不会把亮色图留在暗底上。
 //
 // 导出:ensureMermaid / renderMermaidBlocks / mermaidSourceHash / mermaidThemeFor / mermaidThemeVariables /
@@ -56,201 +56,85 @@ export function mermaidThemeFor(isDark) {
   return isDark ? 'dark' : 'light';
 }
 
-// ── 色板(2026-10-03 用户反馈「暗色下 mermaid 不好看」)──────────────────────────────
-// 修前直接用 mermaid 自带的 dark / default:暗色下节点是近黑块、连线与标签糊进深蓝面板,甘特图的
-// 已完成任务是浅灰条配浅色字。现在两套都走 base 主题 + 显式 themeVariables,取值对齐
-// css/themes/color-schemes.css 的 token(行尾注释标出对应项);没给的变量由 base 主题自行推导。
-// mermaid 只认十六进制色值(内部用 khroma 推导明暗),所以这里写死色值而不是读 CSS 变量。
-// 分类色(饼图扇区 / 思维导图与时间线分支 / gitGraph 分支 / xychart 系列)两套主题共用:中等明度,
-// 白字压在上面对比度 ≥ 4:1,先走 accent / accent-2 再铺开色相。
+// Mermaid derives colors from its configuration and embeds them in exported SVGs.
+// Resolve workbench tokens to hex before initialization so inline, zoomed and exported diagrams use the same palette.
+const FALLBACK_COLORS = {
+  light: {
+    bg: '#faf8f1', panel: '#fdfbf5', 'panel-2': '#eeeade', 'panel-3': '#e2ddce',
+    ink: '#211f1b', 'ink-2': '#47463d', muted: '#656153', line: '#cec8b9', 'line-2': '#928b7b',
+    accent: '#b7411b', 'accent-ink': '#fffaf0', 'accent-soft': '#eee2d3',
+    'gold-soft': '#f6edd8', warn: '#a1650f', danger: '#b42318', 'danger-soft': '#fbe4e1', ok: '#22794e', 'ok-soft': '#e0f3e8',
+  },
+  dark: {
+    bg: '#19262b', panel: '#202e33', 'panel-2': '#111c20', 'panel-3': '#28383c',
+    ink: '#f3edde', 'ink-2': '#d6d5c9', muted: '#aeb6ad', line: '#3c4c50', 'line-2': '#767568',
+    accent: '#edb958', 'accent-ink': '#192328', 'accent-soft': '#343734',
+    'gold-soft': '#2c2413', warn: '#e3b054', danger: '#e56060', 'danger-soft': '#3a1f22', ok: '#53c08a', 'ok-soft': '#173327',
+  },
+};
+
+// These midtones distinguish adjacent series and keep white labels legible in both themes.
 export const MERMAID_CATEGORICAL = Object.freeze([
-  '#4467d6', '#8159dc', '#23866a', '#a86c14', '#c04566', '#21809f',
-  '#518c2f', '#b45431', '#56688c', '#9a48b0', '#3672c4', '#7d7822',
+  '#aa462c', '#317972', '#785582', '#94621e', '#577432', '#506991',
+  '#9a4e68', '#776642', '#2b7385', '#6e5a47', '#aa474f', '#6e678b',
 ]);
 
-const MERMAID_PALETTES = Object.freeze({
-  dark: Object.freeze({
-    darkMode: true,
-    background: '#1a2436',              // --panel-2(.mermaid-view 的底)
-    primaryColor: '#22335a',            // 节点:accent 压暗
-    primaryBorderColor: '#5b7de3',
-    primaryTextColor: '#e9edf5',        // --ink
-    secondaryColor: '#2c2752',
-    secondaryBorderColor: '#9a72f0',    // --accent-2
-    secondaryTextColor: '#e9edf5',
-    tertiaryColor: '#1f2a40',
-    tertiaryBorderColor: '#33425e',     // --line-2
-    tertiaryTextColor: '#c4cee0',       // --ink-2
-    lineColor: '#8fa0b8',               // --muted
-    arrowheadColor: '#8fa0b8',
-    textColor: '#c4cee0',
-    titleColor: '#e9edf5',
-    edgeLabelBackground: '#1a2436',
-    clusterBkg: '#202c47',              // 子图底:修前 #1e2840 与面板只差 1.05:1,子图框几乎看不出
-    clusterBorder: '#3d4e6e',
-    noteBkgColor: '#3a3324',
-    noteBorderColor: '#b8913f',
-    noteTextColor: '#f2e7cc',
-    actorBkg: '#22335a',
-    actorBorder: '#5b7de3',
-    actorTextColor: '#e9edf5',
-    actorLineColor: '#4f6080',
-    signalColor: '#aab7cc',
-    signalTextColor: '#e9edf5',
-    labelBoxBkgColor: '#22335a',
-    labelBoxBorderColor: '#5b7de3',
-    labelTextColor: '#e9edf5',
-    loopTextColor: '#c4cee0',
-    activationBkgColor: '#2b3d68',
-    activationBorderColor: '#5b7de3',
-    sequenceNumberColor: '#0f1520',     // --bg:序号圈是 signalColor 的浅底
-    sectionBkgColor: '#4a6cd9',         // --accent(甘特区段带,mermaid 再叠 0.2 不透明度)
-    altSectionBkgColor: '#8fa0b8',
-    sectionBkgColor2: '#4a6cd9',
-    taskBkgColor: '#3f5fc7',
-    taskBorderColor: '#6f8cf0',
-    taskTextColor: '#ffffff',
-    taskTextLightColor: '#ffffff',
-    taskTextDarkColor: '#e9edf5',
-    taskTextOutsideColor: '#e9edf5',
-    taskTextClickableColor: '#8fb0ff',
-    activeTaskBkgColor: '#2b4384',
-    activeTaskBorderColor: '#8aa4f2',
-    doneTaskBkgColor: '#2e3a52',
-    doneTaskBorderColor: '#62728f',
-    critBkgColor: '#9e3a44',
-    critBorderColor: '#e56060',         // --danger
-    gridColor: '#33425e',
-    todayLineColor: '#e56060',
-    vertLineColor: '#9a72f0',
-    excludeBkgColor: '#2d3a54',         // 甘特 excludes(周末)条纹:修前与面板同色,看不见
-    attributeBackgroundColorOdd: '#1f2b45',
-    attributeBackgroundColorEven: '#1a2436',
-    rowOdd: '#1f2b45',
-    rowEven: '#1a2436',
-    relationLabelBackground: '#1a2436',
-    commitLabelColor: '#e9edf5',
-    commitLabelBackground: '#2c3a58',
-    tagLabelColor: '#e9edf5',
-    tagLabelBackground: '#22335a',
-    tagLabelBorder: '#5b7de3',
-    pieStrokeColor: '#1a2436',
-    pieOuterStrokeColor: '#1a2436',
-    pieOpacity: '1',
-    pieSectionTextColor: '#ffffff',
-    pieTitleTextColor: '#e9edf5',
-    pieLegendTextColor: '#c4cee0',
-    errorBkgColor: '#3a2228',
-    errorTextColor: '#f2b8b8',
-    secondBkg: '#2c2752',               // 铁路图终结符底:base 主题默认 #ffffde 配浅字
-    dropShadow: 'none',                 // 时序图 box/rect 外的浅灰光晕(深底上像一圈毛边)
-    archGroupBorderColor: '#5f7090',    // 架构图分组框与无图标占位框:默认近黑
-    archEdgeColor: '#8fa0b8',
-    archEdgeArrowColor: '#8fa0b8',
-  }),
-  light: Object.freeze({
-    darkMode: false,
-    background: '#f7f9fc',              // --panel-2
-    primaryColor: '#e7edfa',            // --accent-soft
-    primaryBorderColor: '#7d97dc',
-    primaryTextColor: '#1b2436',        // --ink
-    secondaryColor: '#efe9fb',
-    secondaryBorderColor: '#a08be0',
-    secondaryTextColor: '#1b2436',
-    tertiaryColor: '#eef2f8',           // --panel-3
-    tertiaryBorderColor: '#c6d1e3',     // --line-2
-    tertiaryTextColor: '#33405a',       // --ink-2
-    lineColor: '#5f6c85',               // --muted
-    arrowheadColor: '#5f6c85',
-    textColor: '#33405a',
-    titleColor: '#1b2436',
-    edgeLabelBackground: '#f7f9fc',
-    clusterBkg: '#f0f4fa',
-    clusterBorder: '#c6d1e3',
-    noteBkgColor: '#fdf3d8',
-    noteBorderColor: '#d8b25a',
-    noteTextColor: '#4a3a12',
-    actorBkg: '#e7edfa',
-    actorBorder: '#7d97dc',
-    actorTextColor: '#1b2436',
-    actorLineColor: '#a3b0c6',
-    signalColor: '#4a5670',
-    signalTextColor: '#1b2436',
-    labelBoxBkgColor: '#e7edfa',
-    labelBoxBorderColor: '#7d97dc',
-    labelTextColor: '#1b2436',
-    loopTextColor: '#33405a',
-    activationBkgColor: '#d5dff6',
-    activationBorderColor: '#7d97dc',
-    sequenceNumberColor: '#ffffff',
-    sectionBkgColor: '#4a6cd9',
-    altSectionBkgColor: '#9aa8c0',
-    sectionBkgColor2: '#4a6cd9',
-    taskBkgColor: '#3f63d0',
-    taskBorderColor: '#2050c8',         // --accent
-    taskTextColor: '#ffffff',
-    taskTextLightColor: '#ffffff',
-    taskTextDarkColor: '#1b2436',
-    taskTextOutsideColor: '#1b2436',
-    taskTextClickableColor: '#2050c8',
-    activeTaskBkgColor: '#cfdcf8',
-    activeTaskBorderColor: '#2050c8',
-    doneTaskBkgColor: '#e1e6ee',
-    doneTaskBorderColor: '#9aa8c0',
-    critBkgColor: '#c8463c',
-    critBorderColor: '#b42318',         // --danger
-    gridColor: '#dbe2ee',               // --line
-    todayLineColor: '#b42318',
-    vertLineColor: '#7a5fd0',           // --accent-2
-    excludeBkgColor: '#d9e0ec',
-    attributeBackgroundColorOdd: '#ffffff',
-    attributeBackgroundColorEven: '#f2f5fa',
-    rowOdd: '#ffffff',
-    rowEven: '#f2f5fa',
-    relationLabelBackground: '#f7f9fc',
-    commitLabelColor: '#1b2436',
-    commitLabelBackground: '#e7edfa',
-    tagLabelColor: '#1b2436',
-    tagLabelBackground: '#e7edfa',
-    tagLabelBorder: '#7d97dc',
-    pieStrokeColor: '#f7f9fc',
-    pieOuterStrokeColor: '#f7f9fc',
-    pieOpacity: '1',
-    pieSectionTextColor: '#ffffff',
-    pieTitleTextColor: '#1b2436',
-    pieLegendTextColor: '#33405a',
-    errorBkgColor: '#fbe4e1',
-    errorTextColor: '#8a1c12',
-    secondBkg: '#efe9fb',
-    archGroupBorderColor: '#9aa8c0',
-    archEdgeColor: '#5f6c85',
-    archEdgeArrowColor: '#5f6c85',
-  }),
-});
+export function mermaidThemeVariables(theme, fontFamily, styles) {
+  const darkMode = theme !== 'light';
+  const fallback = FALLBACK_COLORS[darkMode ? 'dark' : 'light'];
+  const colors = Object.fromEntries(Object.entries(fallback).map(([name, value]) => {
+    const token = styles?.getPropertyValue(`--${name}`).trim();
+    return [name, /^#[0-9a-f]{6}$/i.test(token) ? token : value];
+  }));
+  const {
+    bg, panel, 'panel-2': background, 'panel-3': raised,
+    ink, 'ink-2': text, muted, line, 'line-2': border,
+    accent, 'accent-ink': onAccent, 'accent-soft': tinted, 'gold-soft': gold,
+    warn, danger, 'danger-soft': dangerSoft, ok, 'ok-soft': okSoft,
+  } = colors;
 
-// 各图种自己的一组主题变量(base 主题不推导它们,默认值是给白底准备的:暗色下成了黑字黑线)。
-// 2026-10-04 五路走查逐个对过 vendor 包里的键名;只给暗色需要的那一半时,浅色沿用 mermaid 默认。
-const MERMAID_TYPE_THEMES = Object.freeze({
-  dark: Object.freeze({
-    packet: { startByteColor: '#aab7cc', endByteColor: '#aab7cc', labelColor: '#e9edf5', titleColor: '#e9edf5', blockStrokeColor: '#5b7de3', blockFillColor: '#22335a' },
-    treeView: { labelColor: '#e9edf5', lineColor: '#8fa0b8', iconColor: '#8fa0b8' },
-    cynefin: { complexBg: '#1f3a33', complicatedBg: '#1f2f4f', chaoticBg: '#4a2a2f', clearBg: '#4a3f24', confusionBg: '#3a2a4f' },
-    radar: { axisColor: '#8fa0b8', graticuleColor: '#8fa0b8', graticuleOpacity: 0.15 },
-  }),
-  light: Object.freeze({
-    packet: { startByteColor: '#5f6c85', endByteColor: '#5f6c85', labelColor: '#1b2436', titleColor: '#1b2436', blockStrokeColor: '#7d97dc', blockFillColor: '#e7edfa' },
-    treeView: { labelColor: '#1b2436', lineColor: '#5f6c85', iconColor: '#5f6c85' },
-  }),
-});
-// gitGraph 的 HIGHLIGHT 提交标记(gitInv*):mermaid 由压暗/提亮后的分支色反推,深底上 1.6:1、浅底上 1.5:1。
-const MERMAID_GIT_HIGHLIGHT = Object.freeze({ dark: '#ffd166', light: '#b7791f' });
+  const vars = {
+    darkMode, background, fontFamily,
+    primaryColor: panel, primaryBorderColor: border, primaryTextColor: ink,
+    secondaryColor: tinted, secondaryBorderColor: accent, secondaryTextColor: ink,
+    tertiaryColor: raised, tertiaryBorderColor: border, tertiaryTextColor: text,
+    lineColor: muted, arrowheadColor: muted, textColor: text, titleColor: ink,
+    edgeLabelBackground: panel, clusterBkg: raised, clusterBorder: border,
+    noteBkgColor: gold, noteBorderColor: warn, noteTextColor: ink,
+    actorBkg: panel, actorBorder: border, actorTextColor: ink, actorLineColor: border,
+    signalColor: muted, signalTextColor: ink,
+    labelBoxBkgColor: tinted, labelBoxBorderColor: border, labelTextColor: ink, loopTextColor: text,
+    activationBkgColor: tinted, activationBorderColor: accent, sequenceNumberColor: darkMode ? bg : panel,
+    sectionBkgColor: accent, altSectionBkgColor: muted, sectionBkgColor2: accent,
+    taskBkgColor: accent, taskBorderColor: accent, taskTextColor: onAccent, taskTextLightColor: onAccent,
+    taskTextDarkColor: ink, taskTextOutsideColor: ink, taskTextClickableColor: accent,
+    activeTaskBkgColor: tinted, activeTaskBorderColor: accent,
+    doneTaskBkgColor: raised, doneTaskBorderColor: border,
+    critBkgColor: dangerSoft, critBorderColor: danger,
+    gridColor: line, todayLineColor: danger, vertLineColor: accent, excludeBkgColor: raised,
+    rowOdd: panel, rowEven: raised, attributeBackgroundColorOdd: panel, attributeBackgroundColorEven: raised,
+    relationLabelBackground: panel,
+    commitLabelColor: ink, commitLabelBackground: tinted, tagLabelColor: ink, tagLabelBackground: panel, tagLabelBorder: border,
+    pieStrokeColor: background, pieOuterStrokeColor: background, pieOpacity: '1',
+    pieSectionTextColor: '#ffffff', pieTitleTextColor: ink, pieLegendTextColor: text,
+    errorBkgColor: dangerSoft, errorTextColor: ink, secondBkg: tinted, dropShadow: 'none',
+    archGroupBorderColor: border, archEdgeColor: muted, archEdgeArrowColor: muted,
+    emUiFill: panel, emUiStroke: border, emReadModelFill: okSoft, emReadModelStroke: ok,
+    emCommandFill: tinted, emCommandStroke: accent, emEventFill: gold, emEventStroke: warn,
+    emProcessorFill: raised, emProcessorStroke: border, emSwimlaneBackgroundOdd: bg, emSwimlaneBackgroundStroke: line,
+    emRelationStroke: muted, emArrowhead: muted,
+    packet: { startByteColor: muted, endByteColor: muted, labelColor: ink, titleColor: ink, blockStrokeColor: border, blockFillColor: panel },
+    treeView: { labelColor: ink, lineColor: muted, iconColor: muted },
+    cynefin: { complexBg: okSoft, complicatedBg: raised, chaoticBg: dangerSoft, clearBg: gold, confusionBg: tinted },
+    radar: { axisColor: muted, graticuleColor: muted, graticuleOpacity: 0.15 },
+    xyChart: {
+      backgroundColor: background, titleColor: ink,
+      xAxisLabelColor: text, xAxisTitleColor: text, xAxisTickColor: muted, xAxisLineColor: muted,
+      yAxisLabelColor: text, yAxisTitleColor: text, yAxisTickColor: muted, yAxisLineColor: muted,
+      plotColorPalette: MERMAID_CATEGORICAL.join(','), legendTextColor: text, dataLabelColor: text,
+    },
+  };
 
-// mermaid.initialize 的 themeVariables:主题色板 + 分类色展开。
-// base 主题在暗色下会把 cScale 再压暗 75%(分支几乎成黑块)、git 色再提亮,显式给值才稳得住;
-// cScalePeer / cScaleInv 由压暗后的值推导,也一并给。
-export function mermaidThemeVariables(theme, fontFamily) {
-  const palette = MERMAID_PALETTES[theme === 'light' ? 'light' : 'dark'];
-  const vars = { ...palette };
   MERMAID_CATEGORICAL.forEach((color, i) => {
     vars[`pie${i + 1}`] = color;
     vars[`cScale${i}`] = color;
@@ -260,68 +144,44 @@ export function mermaidThemeVariables(theme, fontFamily) {
     if (i < 8) {
       vars[`git${i}`] = color;
       vars[`gitBranchLabel${i}`] = '#ffffff';
-      vars[`gitInv${i}`] = MERMAID_GIT_HIGHLIGHT[theme === 'light' ? 'light' : 'dark'];
-      vars[`venn${i + 1}`] = color;   // 维恩图:base 主题推导成主色压暗 30%,深底上近黑
+      vars[`gitInv${i}`] = warn;
+      vars[`venn${i + 1}`] = color;
     }
   });
-  for (const [key, value] of Object.entries(MERMAID_TYPE_THEMES[theme === 'light' ? 'light' : 'dark'])) vars[key] = { ...value };
-  vars.xyChart = {
-    backgroundColor: palette.background,
-    titleColor: palette.titleColor,
-    xAxisLabelColor: palette.textColor,
-    xAxisTitleColor: palette.textColor,
-    xAxisTickColor: palette.lineColor,
-    xAxisLineColor: palette.lineColor,
-    yAxisLabelColor: palette.textColor,
-    yAxisTitleColor: palette.textColor,
-    yAxisTickColor: palette.lineColor,
-    yAxisLineColor: palette.lineColor,
-    plotColorPalette: MERMAID_CATEGORICAL.join(','),
-    legendTextColor: palette.textColor,   // 修前回落到默认主题的 #131300:暗色下图例是黑字
-    dataLabelColor: palette.textColor,
-  };
-  if (fontFamily) vars.fontFamily = fontFamily;
   return vars;
 }
 
-// 色板管不到的两处线色,用 mermaid 的 themeCSS 补(它会被 mermaid 按图 id 作用域化,只影响这张图):
-//   · 甘特图网格线:d3 坐标轴把刻度线写成 stroke="currentColor",继承的是页面正文色 ——
-//     暗色下成了一排亮白竖线,亮色下是一排深色竖线;改回 gridColor。
-//   · 时间线 / 思维导图的主轴与事件虚线:mermaid 拿分支标签色(cScaleLabel,我们给的白)描线,
-//     亮色下整条轴看不见;改回 lineColor。
-//   · 暗色下桑基图的流带:mermaid 在元素上内联写死 mix-blend-mode:multiply,深底上正片叠底成一片近黑,
-//     只能 !important 盖回 normal(浅色下叠底本来就对,不动);节点名压在流带上,给一圈底色描边。
-//   · 时间线事件框:mermaid 自带 filter:brightness(120%),把分支色提亮到白字只剩 2.9:1。
-//   · ER 的「零或一 / 零或多」端点圆:标记里写死 fill="white",暗色下是一颗实心白点(浅色下是空心圈)。
-//   · 暗色下的 C4:关系线、关系文字、边界框写死 #444444(没有主题变量),深底上几乎看不见。
-//   · 暗色下的事件建模图:泳道写死近白底,泳道名与浅色卡片上的浅字都读不出。
-//   · 浅色下的树图:父级标题是白字压在 60% 透明的浅蓝上。
-export function mermaidThemeCss(theme) {
-  const dark = theme !== 'light';
-  const palette = MERMAID_PALETTES[dark ? 'dark' : 'light'];
-  const rules = [
+export function mermaidThemeCss(theme, palette = mermaidThemeVariables(theme)) {
+  return [
+    'g.node > rect.basic:not([rx]), g.node > rect.basic[rx="0"] { rx: 6px; ry: 6px; }',
     `.grid .tick line { stroke: ${palette.gridColor}; }`,
     `.lineWrapper line { stroke: ${palette.lineColor}; }`,
     '.eventWrapper { filter: none; }',
     `.marker.zeroOrOne circle, .marker.zeroOrMore circle { fill: ${palette.background}; }`,
-  ];
-  if (dark) {
-    rules.push(
-      'g.links > g.link { mix-blend-mode: normal !important; }',
-      `.node-labels text { paint-order: stroke; stroke: ${palette.background}; stroke-width: 3px; }`,
-      'text[fill="#444444"] { fill: #aab7cc; }',
-      'line[stroke="#444444"], path[stroke="#444444"] { stroke: #8fa0b8; }',
-      'rect[stroke="#444444"] { stroke: #5f7090; }',
-      '.em-swimlane rect { fill: #1f2a40; stroke: #33425e; }',
-      '.em-swimlane text { fill: #c4cee0; }',
-      '.em-box foreignObject { color: #1b2436; }',
-    );
-  } else {
-    rules.push('.treemapSectionLabel, .treemapSectionValue { fill: #1b2436 !important; }');
-  }
-  return rules.join('\n');
+    `text[fill="#444444"] { fill: ${palette.textColor}; }`,
+    `line[stroke="#444444"], path[stroke="#444444"] { stroke: ${palette.lineColor}; }`,
+    `rect[stroke="#444444"] { stroke: ${palette.archGroupBorderColor}; }`,
+    `.em-swimlane text { fill: ${palette.textColor}; }`,
+    `.em-box foreignObject { color: ${palette.primaryTextColor}; }`,
+    'g.links > g.link { mix-blend-mode: normal !important; }',
+    `.node-labels text { paint-order: stroke; stroke: ${palette.background}; stroke-width: 3px; }`,
+  ].join('\n');
 }
 
+function mermaidC4Colors() {
+  const colors = {};
+  const types = ['person', 'system', 'container', 'component'];
+  for (const [index, type] of types.entries()) {
+    const shapes = type === 'person' ? [type] : [type, `${type}_db`, `${type}_queue`];
+    const internal = MERMAID_CATEGORICAL[index];
+    const external = MERMAID_CATEGORICAL[index + types.length];
+    for (const shape of shapes) {
+      colors[`${shape}_bg_color`] = colors[`${shape}_border_color`] = internal;
+      colors[`external_${shape}_bg_color`] = colors[`external_${shape}_border_color`] = external;
+    }
+  }
+  return colors;
+}
 function docOf(node, opts) {
   if (opts && opts.document) return opts.document;
   if (node && node.ownerDocument) return node.ownerDocument;
@@ -336,15 +196,9 @@ function isDarkTheme(doc) {
   } catch { return true; }
 }
 
-function appFontFamily(doc) {
-  try {
-    const view = doc && doc.defaultView;
-    if (view && typeof view.getComputedStyle === 'function' && doc.documentElement) {
-      const font = view.getComputedStyle(doc.documentElement).getPropertyValue('--font');
-      if (font && font.trim()) return font.trim();
-    }
-  } catch { /* 计算样式不可用(测试 shim / 早期启动)时退到 token 默认值 */ }
-  return '"Segoe UI", "Microsoft YaHei", system-ui, Arial, sans-serif';
+function appThemeStyle(doc, theme) {
+  if (mermaidThemeFor(isDarkTheme(doc)) !== theme) return null;
+  return doc.defaultView?.getComputedStyle?.(doc.documentElement);
 }
 
 // 注入 vendor 脚本。任何失败路径(404、超时、内容不是脚本)一律解析为 null,不抛异常。
@@ -400,13 +254,15 @@ function secureKeys(lib) {
 }
 
 // initialize 只在签名变化时重跑(首次 + 主题切换)。startOnLoad:false 阻止 mermaid 自行扫描全页。
-function initializeOnce(lib, theme, fontFamily) {
-  const signature = `${theme}|${fontFamily}`;
+function initializeOnce(lib, theme, palette) {
+  const signature = JSON.stringify(palette);
   if (initSignature === signature) return;
   try {
     lib.initialize({
       startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true,
-      theme: 'base', themeVariables: mermaidThemeVariables(theme, fontFamily), themeCSS: mermaidThemeCss(theme), fontFamily,
+      theme: 'base', themeVariables: palette, themeCSS: mermaidThemeCss(theme, palette), fontFamily: palette.fontFamily,
+      c4: mermaidC4Colors(),
+      journey: { actorColours: MERMAID_CATEGORICAL.slice(0, 6), sectionFills: MERMAID_CATEGORICAL.slice(0, 7) },
       // 图里的 %%{init}%% / frontmatter config 不许改主题:作者写 theme:forest 时,forest 写死的节点底色与我们
       // 钉住的字色混在一起(暗色下浅字压浅绿,1.14:1)。布局类配置(curve、htmlLabels、gantt 边距 ……)照常生效。
       secure: secureKeys(lib),
@@ -571,7 +427,7 @@ function exportPng(doc, view, notify) {
         canvas.width = width * scale;
         canvas.height = height * scale;
         const ctx = canvas.getContext('2d');
-        // 先铺图的底色(paintSvgBackground 写在 SVG 上的那个):暗色图是浅字,透明 PNG 在白底看图器里看不见。
+        // 先铺图的底色(SVG 上写入的主题底色):暗色图是浅字,透明 PNG 在白底看图器里看不见。
         const background = svg.style && svg.style.backgroundColor;
         if (background) { ctx.fillStyle = background; ctx.fillRect(0, 0, canvas.width, canvas.height); }
         ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -616,7 +472,7 @@ function closeMermaidViewer(doc) {
   if (trigger?.isConnected) trigger.focus?.({ preventScroll: true });
 }
 
-function openMermaidViewer(doc, markup, t) {
+function openMermaidViewer(doc, block, markup, t) {
   if (!markup) return;
   const host = doc.body || doc.documentElement;
   if (!host || typeof host.appendChild !== 'function') return;
@@ -624,6 +480,7 @@ function openMermaidViewer(doc, markup, t) {
 
   const overlay = doc.createElement('div');
   overlay.__focusTrigger = doc.activeElement;
+  overlay.__diagramBlock = block;
   overlay.className = 'mermaid-lightbox';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
@@ -635,14 +492,16 @@ function openMermaidViewer(doc, markup, t) {
   stage.className = 'mermaid-lightbox-stage';
   stage.style.padding = `${VIEWER_STAGE_PAD}px`;
   // 与 .mermaid-view 同源的一段:strict 消毒之后、受控写入,不再过第二道解析器。
-  stage.innerHTML = markup;
-  const diagram = stage.querySelector('svg');
-  if (diagram) {
+  overlay.__setDiagram = next => {
+    stage.innerHTML = next;
+    const diagram = stage.querySelector('svg');
+    if (!diagram) return;
     const size = svgNaturalSize(diagram);
     diagram.style.maxWidth = 'none';
     diagram.setAttribute('width', String(size.width));
     diagram.setAttribute('height', String(size.height));
-  }
+  };
+  overlay.__setDiagram(markup);
   overlay.appendChild(stage);
 
   const state = { scale: 1, x: 0, y: 0 };
@@ -802,11 +661,15 @@ function buildToolbar(doc, ctx) {
   });
   toggle.setAttribute('aria-expanded', sourceOpen ? 'true' : 'false');
   const copy = makeButton(doc, t('common.copy'), () => copySource(source, t, toast, notify));
-  const openViewer = () => openMermaidViewer(doc, svgMarkupOf(view).markup, t);
+  const openViewer = () => openMermaidViewer(doc, pre.parentElement, svgMarkupOf(view).markup, t);
   const zoomBtn = makeButton(doc, t('mermaid.viewerOpen'), openViewer);
   // 整图本身也可点开灯箱(光标由 CSS 给 zoom-in);工具条按钮走同一入口,行为只有一份。
   view.onclick = openViewer;
-  view.setAttribute('title', t('mermaid.viewerHint'));
+  const hint = doc.createElement('span');
+  hint.className = 'mermaid-view-hint';
+  hint.setAttribute('aria-hidden', 'true');
+  hint.textContent = t('mermaid.viewerHint');
+  view.appendChild(hint);
   const svgBtn = makeButton(doc, t('mermaid.exportSvg'), () => exportSvg(doc, view, notify));
   const pngBtn = makeButton(doc, t('mermaid.exportPng'), () => exportPng(doc, view, notify));
   for (const node of [toggle, copy, zoomBtn, svgBtn, pngBtn]) bar.appendChild(node);
@@ -834,21 +697,15 @@ function renderWidthFor(wrapper) {
 
 // SVG 自带底色:视图里与 .mermaid-view 的底同色(看不出差别),要紧的是灯箱与导出 ——
 // 暗色图是浅字,透明底的 SVG/PNG 拿到看图软件的白底上就看不见了。
-function paintSvgBackground(svg, theme) {
-  if (!svg || !svg.style) return;
-  const palette = MERMAID_PALETTES[theme === 'light' ? 'light' : 'dark'];
-  try { svg.style.backgroundColor = palette.background; } catch { /* 测试桩无 style 写入不致命 */ }
-}
-
 // 在离屏宿主里收尾(它已挂进文档、有确定宽度):甘特图要量字宽,而调用方的容器可能还没进文档
 // (逐条画好再一次性挂上的那些路径)。写入的仍是 mermaid 在 strict 下消毒过的那段 SVG,与写进视图同级。
-function finishSvgInHost(host, markup, theme, source, labels) {
+function finishSvgInHost(host, markup, palette, source, labels) {
   try {
     host.innerHTML = markup;
     const svg = typeof host.querySelector === 'function' ? host.querySelector('svg') : null;
     if (!svg) return markup;
-    paintSvgBackground(svg, theme);
-    polishMermaidSvg(svg, { palette: MERMAID_PALETTES[theme === 'light' ? 'light' : 'dark'], source, labels });
+    svg.style.backgroundColor = palette.background;
+    polishMermaidSvg(svg, { palette, categorical: MERMAID_CATEGORICAL, source, labels });
     return host.innerHTML || markup;
   } catch { return markup; }
 }
@@ -862,8 +719,8 @@ function firstErrorLine(error) {
 
 // 一块图:先过 prepareMermaidSource(只改 mermaid 会静默画错的写法)再画;抛错就过一遍
 // repairMermaidSource(只认今天必然解析失败的写法)再画一次。返回 { markup, error, repaired }。
-async function renderOneSvg(doc, lib, item, theme, fontFamily) {
-  initializeOnce(lib, theme, fontFamily);
+async function renderOneSvg(doc, lib, item, theme, palette) {
+  initializeOnce(lib, theme, palette);
   let prepared = item.source;
   try { prepared = prepareMermaidSource(item.source); } catch { prepared = item.source; }
   const attempts = [{ source: prepared, labels: null }];
@@ -873,7 +730,7 @@ async function renderOneSvg(doc, lib, item, theme, fontFamily) {
   for (let i = 0; i < attempts.length && !markup; i += 1) {
     const attempt = attempts[i];
     try {
-      markup = await renderAttempt(doc, lib, item, attempt.source, theme, attempt.labels);
+      markup = await renderAttempt(doc, lib, item, attempt.source, palette, attempt.labels);
       repaired = i > 0;
     } catch (failure) {
       if (!error) error = failure;
@@ -887,7 +744,7 @@ async function renderOneSvg(doc, lib, item, theme, fontFamily) {
   return { markup, error: markup ? null : error, repaired };
 }
 
-async function renderAttempt(doc, lib, item, source, theme, labels) {
+async function renderAttempt(doc, lib, item, source, palette, labels) {
   renderSeq += 1;
   // Mermaid measures in the live DOM. Keep its temporary SVGs in a private,
   // offscreen host and always remove that host, including on parser failures.
@@ -902,7 +759,7 @@ async function renderAttempt(doc, lib, item, source, theme, labels) {
     const result = await lib.render(`ruyi-mermaid-${Date.now().toString(36)}-${renderSeq}`, source, renderHost);
     const markup = result && typeof result === 'object' ? String(result.svg || '') : String(result || '');
     if (!markup) throw new Error('empty render');
-    return finishSvgInHost(renderHost, markup, theme, source, labels);
+    return finishSvgInHost(renderHost, markup, palette, source, labels);
   } finally { renderHost.remove(); }
 }
 
@@ -1066,7 +923,9 @@ export async function renderMermaidBlocks(container, opts = {}) {
     return 0;
   }
   watchThemeChanges(doc);
-  const fontFamily = appFontFamily(doc);
+  const styles = appThemeStyle(doc, theme);
+  const fontFamily = styles?.getPropertyValue('--font').trim() || '"Avenir Next", "PingFang SC", system-ui, sans-serif';
+  const palette = mermaidThemeVariables(theme, fontFamily, styles);
 
   let rendered = 0;
   for (const [index, item] of pending.entries()) {
@@ -1074,7 +933,7 @@ export async function renderMermaidBlocks(container, opts = {}) {
     if (index > 0) await yieldToEventLoop();
     blockRenderOptions.set(item.wrapper, { t: opts.t, toast: opts.toast, ensure: opts.ensure, withLayoutChange: opts.withLayoutChange });
     let outcome = { markup: '', error: null, repaired: false };
-    try { outcome = await enqueueRender(() => renderOneSvg(doc, lib, item, theme, fontFamily)); } catch { outcome = { markup: '', error: null, repaired: false }; }
+    try { outcome = await enqueueRender(() => renderOneSvg(doc, lib, item, theme, palette)); } catch { outcome = { markup: '', error: null, repaired: false }; }
     const svgMarkup = outcome.markup;
     if (!svgMarkup) {
       const oldView = item.previous && typeof item.wrapper.querySelector === 'function' ? item.wrapper.querySelector('.mermaid-view') : null;
@@ -1121,6 +980,11 @@ function mountDiagram(doc, item, svgMarkup, repaired, t, toast) {
   item.pre.hidden = !sourceOpen;
   if (item.pre.classList) item.pre.classList.toggle('mermaid-source-hidden', !sourceOpen);
   applyScaleFloor(view);
+  const viewer = doc.__ruyiMermaidViewer;
+  if (viewer?.__diagramBlock === item.wrapper) {
+    viewer.__setDiagram(svgMarkupOf(view).markup);
+    if (viewer.__focusTrigger && !viewer.__focusTrigger.isConnected) viewer.__focusTrigger = toolbar.children[2];
+  }
   if (repaired) item.wrapper.dataset.mermaidRepaired = '1';
   else if (item.wrapper.dataset) delete item.wrapper.dataset.mermaidRepaired;
   item.wrapper.dataset.mermaidState = 'ok';

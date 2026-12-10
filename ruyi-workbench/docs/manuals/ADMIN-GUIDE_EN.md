@@ -17,6 +17,8 @@ In Settings, select a model service, enter its endpoint, protocol, model and cre
 
 Choose the working folder for each task and grant the read and write access it needs. On shared Macs, keep each user's data directory and Keychain under their account. Set `RUYI_HOME` for an independent data directory. Each running instance needs exclusive access to its directory.
 
+Manage workspaces in the sidebar. Set read, write and execute permissions under Settings → General → Workspace. On the first load after upgrading, Ruyi merges earlier sidebar projects, workspaces and chat directories, preserving grants for migrated workspaces. Directories discovered through chat history alone retain session-scoped access. Explicitly adding one from the sidebar lets you configure workspace-level permissions.
+
 ## Permissions, credentials and audit
 
 Check Desktop Permissions in the app menu. Desktop input uses Accessibility. Screenshots and on-screen OCR use Screen Recording. Voice input uses the microphone. OCR of a local image only requires access to the file. Full and Slim have separate permission registrations. Check diagnostics after replacing the app.

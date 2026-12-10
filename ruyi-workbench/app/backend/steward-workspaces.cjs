@@ -31,15 +31,19 @@ function createStewardWorkspaces({
       out.push({ path: canon, ...extra, isDefault: extra.user === true && canon === defaultKey });
     };
     for (const row of (Array.isArray(stewardKnownConfig && stewardKnownConfig.workspaces) ? stewardKnownConfig.workspaces : [])) {
-      push(row, { user: true, write: !(row && row.write === false), note: String((row && row.note) || ''), owned: false });
+      if (row?.sessionOnly === true) continue;
+      push(row, { user: true, write: row?.write !== false, note: String(row?.note || ''), name: row?.name, owned: false });
     }
     const managed = Array.isArray(stewardKnownConfig && stewardKnownConfig.stewardManagedWorkspaces) ? stewardKnownConfig.stewardManagedWorkspaces : [];
     for (let i = managed.length - 1; i >= 0; i--) {
       const row = managed[i];
       push(row, { user: false, write: true, note: '', owned: !(row && row.adopted === true) });
     }
-    const labels = stewardWorkspaceLabels(out.map(row => row.path));
-    out.forEach((row, i) => { row.label = labels[i]; });
+    const suffixes = stewardWorkspaceLabels(out.map(row => row.path));
+    const labels = out.map((row, i) => row.name || suffixes[i]);
+    out.forEach((row, i) => {
+      row.label = labels.indexOf(labels[i]) === labels.lastIndexOf(labels[i]) ? labels[i] : `${labels[i]} (${suffixes[i]})`;
+    });
     return out;
   }
 
@@ -66,8 +70,9 @@ function createStewardWorkspaces({
         if (!best || row.path.length > best.path.length) best = row;
       }
     }
+    const registered = stewardNameConfig?.workspaces?.find(row => stewardCanonWorkspacePath(row.path) === canon || row.aliases?.includes(canon));
     return {
-      name: best ? best.label : (path.basename(canon) || canon),
+      name: best?.path === canon ? best.label : registered?.name || best?.label || path.basename(canon) || canon,
       ruyiOwned: stewardRuyiOwnedPath(canon, stewardNameConfig, dataRoot(), dataRootAliases()),
     };
   }
@@ -84,7 +89,7 @@ function createStewardWorkspaces({
     const names = known.slice(0, STEWARD_WORKSPACE_TABLE_MAX).map(row => row.label);
     const more = known.length > STEWARD_WORKSPACE_TABLE_MAX ? `,另有 ${known.length - STEWARD_WORKSPACE_TABLE_MAX} 个未列出` : '';
     const message = names.length
-      ? `cwd 不在已知工作区里(不要自己编路径)。现有:${names.join('、')}${more}。cwd 填其中一个的名字;要用别处请先请用户在设置里把那个文件夹加成工作区;跟哪个都不沾边就【省掉 cwd】,不要重试同一个值。`
+      ? `cwd 不在已知工作区里(不要自己编路径)。现有:${names.join('、')}${more}。cwd 填其中一个的名字;要用别处请用户在侧栏添加工作区;跟哪个都不沾边就【省掉 cwd】,不要重试同一个值。`
       : 'cwd 不在已知工作区里,而且现在一个工作区都没有登记。请【省掉 cwd】,不要重试同一个值。';
     return { ok: false, fail: stewardFail('invalid_request', message, { reason: 'cwd_not_in_workspaces' }) };
   }

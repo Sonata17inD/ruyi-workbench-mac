@@ -48,6 +48,18 @@
 .md pre code { display: block; padding: 12px 14px; overflow-x: auto; background: transparent; font-size: var(--fs-md); line-height: 1.55; }
 .md pre .copy-code { position: absolute; top: 6px; right: 6px; opacity: 0; font-size: var(--fs-xs); padding: 3px 8px; }
 .md pre:hover .copy-code { opacity: 1; }
+/* Syntax highlighting uses the same surface and semantic colors as Markdown. */
+.md .hljs { color: var(--ink); }
+.md :is(.hljs-keyword, .hljs-doctag, .hljs-type, .hljs-template-tag, .hljs-selector-tag) { color: var(--accent); }
+.md :is(.hljs-title, .hljs-section, .hljs-built_in, .hljs-symbol) { color: var(--preview-hot); }
+.md :is(.hljs-string, .hljs-regexp, .hljs-quote, .hljs-addition) { color: var(--ok); }
+.md :is(.hljs-number, .hljs-literal, .hljs-meta, .hljs-template-variable) { color: var(--syntax-literal); }
+.md :is(.hljs-name, .hljs-attr, .hljs-attribute, .hljs-variable, .hljs-operator, .hljs-punctuation) { color: var(--ink-2); }
+.md :is(.hljs-comment, .hljs-formula, .hljs-code) { color: var(--muted); }
+.md .hljs-addition { background: var(--ok-soft); }
+.md .hljs-deletion { color: var(--danger); background: var(--danger-soft); }
+.md .hljs-emphasis { font-style: italic; }
+.md :is(.hljs-strong, .hljs-section) { font-weight: 700; }
 .md table { border-collapse: collapse; margin: .6em 0; display: block; overflow-x: auto; }
 .md th,.md td { border: 1px solid var(--line-2); padding: 5px 9px; }
 /* 气泡的 overflow-wrap:anywhere 会被表格继承,anywhere 把每列的最小宽度压到一个字 —— 某列有长路径时别的列被挤成
@@ -60,9 +72,13 @@
 .mermaid-block { margin: .7em 0; }
 .mermaid-block > pre { margin: 0; }
 .mermaid-block > pre.mermaid-source-hidden { display: none; }
-.mermaid-view { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+.mermaid-view { position: relative; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm);
   background: var(--panel-2); overflow-x: auto; text-align: center; cursor: zoom-in; }
 .mermaid-view > svg { max-width: 100%; height: auto; }   /* 只管图本身:架构图/流程图图标是嵌套的 <svg>,被 height:auto 挤乱位 */
+.mermaid-view-hint { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; padding: 3px 8px;
+  color: var(--ink-2); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  box-shadow: var(--elev-1); font-size: var(--fs-xs); pointer-events: none; visibility: hidden; }
+.mermaid-view:hover .mermaid-view-hint { visibility: visible; }
 .mermaid-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .mermaid-tools .mermaid-btn { position: static; opacity: 1; min-height: 0; padding: 3px 8px; font-size: var(--fs-xs); }
 .mermaid-hint { margin-top: 6px; color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; }
@@ -78,7 +94,7 @@
 .mermaid-lightbox:active { cursor: grabbing; }
 .mermaid-lightbox-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0;
   background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--radius-sm);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, .45); }
+  box-shadow: var(--elev-3); }
 .mermaid-lightbox-stage > svg { display: block; max-width: none; }
 .mermaid-lightbox-controls { position: absolute; top: 14px; right: 16px; z-index: 1001;
   display: flex; gap: 6px; cursor: default; }

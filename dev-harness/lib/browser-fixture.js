@@ -224,6 +224,7 @@ const READY = `(() => {
 //   opts.prepare    浏览器起来之前调一次:async ({ request, token, work, home, appPort }) => {}(建线程、跑回合)
 //   opts.ok         断言函数(夹具自己的前置步骤也记成 PASS/FAIL 行)
 //   opts.isolatedKeychain  使用临时密钥助手运行真实 Mac 凭据封装,不访问系统 Keychain
+//   opts.separateUserHome  将系统家目录与 RUYI_HOME 分开，供创建用户工作文件夹的场景使用
 //   opts.serverEnv  叠在工作台子进程环境上的键(128f-③:测试口 WCW_TEST_* 与 TMP 之类;家目录那几个键不许覆盖)
 async function startBrowserFixture(opts = {}) {
   const ok = typeof opts.ok === 'function' ? opts.ok : () => {};
@@ -236,9 +237,10 @@ async function startBrowserFixture(opts = {}) {
   const debugPort = await getFreePort();
   const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   const home = path.join(root, 'home');
+  const userHome = opts.separateUserHome ? path.join(root, 'user') : home;
   const work = path.join(root, 'work');
   const profile = path.join(root, 'profile');
-  for (const dir of [home, work]) fs.mkdirSync(dir, { recursive: true });
+  for (const dir of [home, userHome, work]) fs.mkdirSync(dir, { recursive: true });
   const config = {
     configSchema: 12,
     activeProvider: 'fake',
@@ -288,7 +290,7 @@ async function startBrowserFixture(opts = {}) {
   }
   fx.server = cp.spawn(process.execPath, serverArgs, {
     cwd: WB,
-    env: { ...process.env, ...(opts.serverEnv || {}), RUYI_HOME: home, HOME: home, USERPROFILE: home },
+    env: { ...process.env, ...(opts.serverEnv || {}), RUYI_HOME: home, HOME: userHome, USERPROFILE: userHome },
     stdio: 'ignore',
   });
   const up = await waitForHttp(appPort, 'GET', '/health', result => result.status === 200);

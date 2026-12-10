@@ -359,9 +359,8 @@ function createConfigDefaults({ CONFIG_SCHEMA, VERSION, detectClaudePath }) {
       // so an older config simply reads back null and the wizard stays available.
       onboarding: null,
       // v2.7 (workspace permissions): trusted workspaces with per-workspace read/write/execute flags.
-      // Priority = array order (index 0 = primary/current default). Each entry { path, read, write, execute },
-      // all defaulting to true. Seeded from defaultWorkspace + recentWorkspaces on first load so existing
-      // users keep full access. defaultWorkspace stays in sync with workspaces[0].path (backward compat).
+      // Each entry stores a path, permissions, and optional display details. Legacy configs use the
+      // first entry as the default until the sidebar workspace catalog has been migrated.
       workspaces: [],
       // v2.7: escape hatch for the file-tool workspace boundary. true = the native file tools may read AND
       // write outside any configured workspace (still audit-logged; sensitive control-plane paths stay denied).

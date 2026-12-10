@@ -87,7 +87,7 @@ const handleStatusApiRoutes = require('./backend/status-routes.cjs').createStatu
 });
 
 const handleWorkspaceApiRoutes = require('./backend/workspace-routes.cjs').createWorkspaceRoutes({
-  readConfig, resolveWorkspace, DesktopShell,
+  readConfig, mutateConfig, listSessions, dataRoot, dataRootAliases, resolveWorkspace, resolveContainmentPath, guardWorkspacePath, DesktopShell,
 });
 
 const handleCodexApiRoutes = require('./backend/codex-account.cjs').createCodexAccountRoutes(CodexAccount);

@@ -66,6 +66,7 @@ const rowSel = id => `#railList li.steward-board-thread[data-session-id="${id}"]
     await fx.evaluate('location.reload(), true');
     await sleep(800);
     ok(Boolean(await fx.setLens('classic')), 'A0b 工作台视角');
+    await fx.evaluate(`document.getElementById('railBoardBtn').click(), true`);
     const ready = await fx.waitForEval(`(() => {
       const n = document.querySelectorAll('#railList li.steward-board-thread[data-session-id]').length;
       return n >= 26 && document.querySelector('#railList li.rail-task[data-mission-id="${missionId}"]') ? n : null;

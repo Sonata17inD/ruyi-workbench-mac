@@ -54,6 +54,8 @@ export function createStewardShellDomain({
   // 117d：抽屉的「2.0 视窗」要「切到经典壳并选中该会话」，openSession 是经典壳既有的那一个
   // （session-experience.js 导出，preview-shell 的 openSelectedInClassic 用的也是它）。
   openSession = async () => {},
+  newProjectThread = async () => {},
+  showProjectMenu = () => {},
   // 121-K5（§2.7／§3.2）：「在工作台打开」＝切视角 ＋ openSession，一处实现住 js/shell-mode.js。
   // 本文件四个调用点（对话流交付卡、左栏行、焦点栏、抽屉）全部转调它 —— 退役的
   // steward-classic-window.js 那条带返回标记的路自此不存在。缺省回落只切视角。
@@ -466,6 +468,8 @@ export function createStewardShellDomain({
     // 121-K4（§2.3 点击语义）：左栏是两视角共用的那一份 DOM —— 工作台视角里点一行要真的把中栏
     // 换成那条线程，所以把组合根那一个 openSession 原样递下去（与抽屉的「在工作台打开」同一份实现）。
     openSession,
+    newProjectThread,
+    showProjectMenu,
     // 121-K4：左栏搜索（Ctrl+K）读 2.0 那条内容搜索的结果快照。去抖与请求仍住 session-experience，
     // 这里只是把它的读口接上 —— 左栏不发第二发请求。
     searchState,

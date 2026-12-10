@@ -7,7 +7,7 @@ require('./lib/self-isolate-home.js'); // 直跑时家目录自隔离(见 lib �
 //   W3  服务端 {ok:false,error:'字符串'} 被信封成 {code,params,message} 后,界面取 message,不印 [object Object]
 //   W4  管家数字框清空 → 不写盘、框里回显落盘值(清空曾写 0:费用闸为 0 = 关闭)
 //   W5  「Agent 角色」页未保存的编辑:切页签再回来不丢;切范围先确认;保存不把未动过的内置角色固化进 agentRoleOverrides
-//   W6  设置页「添加工作区 / 默认工作文件夹」手填相对路径 → toast + 回填落盘值(与顶栏同判据)
+//   W6  设置页读取同一张工作区清单，仅提供权限配置
 //   W7  「测试连接」成功后的绿字不被整张重画擦掉
 //   W8  服务商卡空 Base URL:保存被拦并点名该服务商,测试给本地化提示
 //   W9  向导:云端「自定义」预设空模型不能存;文案不再说「由预设带出」
@@ -303,23 +303,22 @@ const fill = (text, params) => String(text).replace(/\{\{\s*(\w+)\s*\}\}/g, (_, 
     ok(!(await ev(`Boolean(document.querySelector('.confirm-panel'))`)), 'W5l 没有未保存修改时切范围不弹确认');
     await ev(`(() => { const s = document.getElementById('agentRoleScope'); s.value = 'global'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
 
-    /* ═════════ W6 设置页手填工作文件夹要绝对路径 ═════════ */
+    /* ═════════ W6 设置页同步工作区清单与权限 ═════════ */
     await switchTab('basic');
-    const wsBefore = JSON.stringify((await status()).workspaces);
-    await clearToasts();
-    ok(await setValue('#workspaceAddInput', 'relative-dir', 'input') && await click('#workspaceAddBtn'), 'W6a 「添加工作区」填相对路径 abc');
-    ok(Boolean(await waitToast(x => x === ZH['workspace.pathAbsoluteRequired'])), 'W6b toast 提示要完整的绝对路径');
-    await sleep(400);
-    ok(JSON.stringify((await status()).workspaces) === wsBefore, 'W6c 没有把相对路径写进 workspaces');
-    const defaultBefore = (await status()).defaultWorkspace;
-    await clearToasts();
-    ok(await setValue('#workspaceInput', 'some\\relative\\dir'), 'W6d 「默认工作文件夹」填相对路径');
-    ok(Boolean(await waitToast(x => x === ZH['workspace.pathAbsoluteRequired'])), 'W6e toast 提示要完整的绝对路径');
-    await sleep(400);
-    ok((await status()).defaultWorkspace === defaultBefore && (await ev(`document.getElementById('workspaceInput').value`)) === defaultBefore, 'W6f 默认工作文件夹没变,输入框回填落盘值');
+    ok(await ev(`document.getElementById('workspaceInput').readOnly && !document.getElementById('workspaceAddBtn')`),
+      'W6a 设置页展示默认工作区，把工作区管理留给侧栏');
     const extra = path.join(fx.root, 'extra-ws');
     fs.mkdirSync(extra, { recursive: true });
-    ok(await setValue('#workspaceAddInput', extra, 'input') && await click('#workspaceAddBtn') && Boolean(await waitConfig(x => (x.workspaces || []).some(w => String(w.path).toLowerCase() === extra.toLowerCase()))), 'W6g 绝对路径照常添加');
+    const created = await fx.request('POST', '/api/workspace/catalog', { action: 'create', source: 'existing', path: extra, name: '权限验证' });
+    const extraPath = created.json?.workspaces?.find(row => row.name === '权限验证')?.path;
+    ok(Boolean(extraPath), 'W6b 新工作区在共享清单中');
+    await ev("window.dispatchEvent(new Event('focus')), true");
+    ok(Boolean(await fx.waitForEval(`Array.from(document.querySelectorAll('#workspacePermList strong')).some(node => node.textContent === '权限验证')`, 150)),
+      'W6c 设置权限列表同步工作区名');
+    await ev(`Array.from(document.querySelectorAll('#workspacePermList .ws-perm-row'))
+      .find(row => row.querySelector('strong').textContent === '权限验证').querySelector('input').click(), true`);
+    ok(Boolean(await waitConfig(config => config.workspaces?.some(row => row.path === extraPath && row.read === false && row.name === '权限验证'))),
+      'W6d 修改权限精确落盘，并保留侧栏名称');
 
     /* ═════════ W15 改月度预算 → 用量面板重拉 ═════════ */
     await ev(`(() => { const b = document.querySelector('.tool-tabs button[data-tab="usage"]'); if (b) b.click(); return true; })()`);

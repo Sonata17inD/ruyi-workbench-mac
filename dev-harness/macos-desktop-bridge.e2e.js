@@ -178,7 +178,6 @@ const aliased = await net.api('/api/workspace/resolve', {method:'POST',body:JSON
 check(canonical.ok && canonical.path === ${JSON.stringify(workspace)} && aliased.path === canonical.path,
   'Mac path resolver reuses the existing favorite for POSIX and symlink aliases');
 const beforeConfig = structuredClone(state.config), beforeSession = state.currentSession;
-let saved;
 const duplicateConfig = await net.api('/api/config', {method:'POST',body:JSON.stringify({workspaces:[
   {path:${JSON.stringify(workspace)},read:false,write:false,execute:false},
   {path:${JSON.stringify(alias)}},{path:${JSON.stringify(fs.realpathSync(workspace))}}
@@ -187,28 +186,23 @@ state.config=duplicateConfig.config;
 const domain = createWorkspacePreferencesDomain({patchSession:async(id,patch)=>{
   await net.api('/api/sessions/'+encodeURIComponent(id),{method:'POST',headers:{'x-http-method':'PATCH'},body:JSON.stringify(patch)});
   Object.assign(state.currentSession,patch);
-},saveConfigPartial:async patch=>{
-  saved=patch;const result=await net.api('/api/config',{method:'POST',body:JSON.stringify(patch)});state.config=result.config;return true;
+},setDefaultWorkspace:async path=>{
+  const view=await net.api('/api/workspace/catalog',{method:'POST',body:JSON.stringify({action:'setupDefault',path})});
+  Object.assign(state.config,{workspaces:view.workspaces,defaultWorkspace:view.defaultWorkspace});
 }});
 state.currentSession = null;
 await domain.setWorkspace(${JSON.stringify(alias)});
-check(saved.workspaces.length===1 && saved.workspaces[0].path===${JSON.stringify(workspace)},
-  'normal workspace switch removes stored alias duplicates and keeps the preferred spelling');
-check(saved.workspaces[0].read===false && saved.workspaces[0].write===false && saved.workspaces[0].execute===false,
-  'alias deduplication preserves existing favorite permissions');
-state.config={...state.config,workspaces:[{path:${JSON.stringify(alias)}}]};
-await domain.setWorkspace(${JSON.stringify(alias)});
-check(saved.workspaces.length===1 && saved.workspaces[0].path===${JSON.stringify(workspace)} && saved.workspaces[0].write===false,
-  'stale client favorites inherit the authoritative server permissions');
-await domain.setWorkspace(${JSON.stringify(literalFolder.slice(0, -1))});
-await domain.setWorkspace(${JSON.stringify(literalFolder)});
+check(state.workspaceSelectionPath===${JSON.stringify(workspace)} && JSON.stringify(state.config.workspaces)===JSON.stringify(duplicateConfig.config.workspaces),
+  'switcher resolves aliases to the registered folder and leaves its permissions and catalog intact');
+await domain.setWorkspace(${JSON.stringify(literalFolder.slice(0, -1))},{alsoDefault:true});
+await domain.setWorkspace(${JSON.stringify(literalFolder)},{alsoDefault:true});
 check(state.config.defaultWorkspace===${JSON.stringify(fs.realpathSync(literalFolder))}
   && state.config.workspaces.some(row=>row.path===${JSON.stringify(fs.realpathSync(literalFolder))})
   && state.config.workspaces.some(row=>row.path===${JSON.stringify(fs.realpathSync(literalFolder.slice(0, -1)))}),
-  'Mac workspace persistence distinguishes literal trailing backslashes from their sibling directory');
+  'Mac workspace setup distinguishes literal trailing backslashes from their sibling directory');
 check(document.querySelector('#workspacePicker .wp-name').textContent===${JSON.stringify(path.basename(literalFolder))},
   'Mac workspace label displays literal backslashes as filename characters');
-await domain.setWorkspace(${JSON.stringify(spacedFolder)});
+await domain.setWorkspace(${JSON.stringify(spacedFolder)},{alsoDefault:true});
 check(state.config.defaultWorkspace===${JSON.stringify(fs.realpathSync(spacedFolder))},
   'native Mac directory selection and config persistence preserve trailing whitespace');
 const threaded=await net.api('/api/sessions',{method:'POST',body:JSON.stringify({title:'P4目录字符',cwd:${JSON.stringify(workspace)}})});
@@ -226,40 +220,39 @@ try {
     : nativeFetch(url,options);
   state.config={...beforeConfig,workspaces:[{path:'/fixture/Case'},{path:'/fixture/case'}]};
   await domain.setWorkspace('/fixture/case');
-  check(saved.workspaces.length===2 && saved.workspaces[0].path==='/fixture/case',
+  check(state.workspaceSelectionPath==='/fixture/case' && state.config.workspaces.length===2,
     'Mac favorite keys preserve distinct case-sensitive paths');
   const pendingResolvers = new Map();
   globalThis.fetch = async (url,options) => url==='/api/workspace/resolve'
     ? new Promise(resolve=>pendingResolvers.set(JSON.parse(options.body).selectedPath,
         ()=>resolve(new Response(JSON.stringify({ok:true,path:JSON.parse(options.body).selectedPath}),{headers:{'content-type':'application/json'}}))))
     : nativeFetch(url,options);
-  let patches=[];let commits=[];
-  const racingDomain=createWorkspacePreferencesDomain({patchSession:async(id,patch)=>patches.push({id,...patch}),
-    saveConfigPartial:async patch=>{commits.push(patch);return true;}});
+  let patches=[];
+  const racingDomain=createWorkspacePreferencesDomain({patchSession:async(id,patch)=>patches.push({id,...patch})});
   state.currentSession={id:'first'};
   const outdated=racingDomain.setWorkspace('/fixture/outdated');
   state.currentSession={id:'second'};
   pendingResolvers.get('/fixture/outdated')();await outdated;
-  check(patches.length===0 && commits.length===0,'directory resolution cannot apply an old selection to a different session');
+  check(patches.length===0,'directory resolution cannot apply an old selection to a different session');
   const older=racingDomain.setWorkspace('/fixture/older');
   const newer=racingDomain.setWorkspace('/fixture/newer');
   pendingResolvers.get('/fixture/newer')();await newer;
   pendingResolvers.get('/fixture/older')();await older;
-  check(patches.length===1 && patches[0].cwd==='/fixture/newer' && commits.length===1,
+  check(patches.length===1 && patches[0].cwd==='/fixture/newer',
     'late directory resolution cannot replace the latest workspace selection');
   let releasePatch;let patchStarted;
   const started=new Promise(resolve=>{patchStarted=resolve;});
   const held=new Promise(resolve=>{releasePatch=resolve;});
-  patches=[];commits=[];
+  patches=[];
   const serialDomain=createWorkspacePreferencesDomain({patchSession:async(id,patch)=>{
     patches.push({id,...patch});if(patch.cwd==='/fixture/held'){patchStarted();await held;}
-  },saveConfigPartial:async patch=>{commits.push(patch);return true;}});
+  }});
   const first=serialDomain.setWorkspace('/fixture/held');pendingResolvers.get('/fixture/held')();await started;
   const last=serialDomain.setWorkspace('/fixture/latest');pendingResolvers.get('/fixture/latest')();
   await new Promise(resolve=>setTimeout(resolve,30));
   check(patches.length===1,'workspace writes serialize while an earlier session patch is in flight');
   releasePatch();await Promise.all([first,last]);
-  check(patches.length===2 && patches[1].cwd==='/fixture/latest' && commits.length===1 && commits[0].recentWorkspaces[0]==='/fixture/latest',
+  check(patches.length===2 && patches[1].cwd==='/fixture/latest',
     'late session patch completion cannot overwrite newer workspace preferences');
 } finally {
   globalThis.fetch=nativeFetch;

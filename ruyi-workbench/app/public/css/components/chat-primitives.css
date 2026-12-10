@@ -192,7 +192,7 @@ button.pb-card:hover { border-color: var(--accent); transform: translateY(-2px);
 .msg-attachment-name { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 附件大图查看器:全屏暗幕,点空白处或 Esc 关闭 */
-.attachment-viewer-backdrop { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 32px; background: rgba(0,0,0,.72); cursor: zoom-out; }
+.attachment-viewer-backdrop { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 32px; background: var(--viewer-scrim); cursor: zoom-out; }
 .attachment-viewer-backdrop:focus { outline: none; }
 .attachment-viewer { margin: 0; max-width: min(96vw, 1400px); max-height: 92vh; display: flex; flex-direction: column; gap: 10px; }
 .attachment-viewer img { max-width: 100%; max-height: calc(92vh - 40px); object-fit: contain; border-radius: var(--radius-sm); box-shadow: var(--elev-3); cursor: default; }

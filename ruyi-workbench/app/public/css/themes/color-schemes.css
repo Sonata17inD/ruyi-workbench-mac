@@ -60,10 +60,11 @@
   --info-bg: color-mix(in srgb, var(--info) 16%, var(--panel));
   --info-fg: var(--info);
   --code-bg: #f1eee6;
-  --shadow: 0 12px 30px rgba(20,28,48,.12);
-  --elev-1: 0 1px 2px rgba(20,28,48,.08), 0 2px 8px rgba(20,28,48,.06);
-  --elev-2: 0 6px 20px rgba(20,28,48,.12);
-  --elev-3: 0 16px 40px rgba(20,28,48,.16);
+  --syntax-literal: #69466d;
+  --shadow: 0 12px 30px rgba(33,31,27,.12);
+  --elev-1: 0 1px 2px rgba(33,31,27,.08), 0 2px 8px rgba(33,31,27,.06);
+  --elev-2: 0 6px 20px rgba(33,31,27,.12);
+  --elev-3: 0 16px 40px rgba(33,31,27,.16);
   --scroll: var(--line-2);
   --canvas-bg: var(--bg);
   --panel-veil: color-mix(in srgb, var(--panel) 82%, transparent);
@@ -80,7 +81,7 @@
   --glass-highlight: none;
   --glass-shadow: var(--shadow);
   --glass-shadow-soft: none;
-  --viewer-scrim: rgba(20,28,44,.62);
+  --viewer-scrim: rgba(33,31,27,.62);
   --eng-claude: #c96442;
   --eng-deepseek: #4059d8;
   --eng-qwen: #6d3fd8;
@@ -152,6 +153,7 @@
   --info-bg: color-mix(in srgb, var(--info) 16%, var(--panel));
   --info-fg: var(--info);
   --code-bg: #101b20;
+  --syntax-literal: #d7acd0;
   --shadow: 0 12px 32px rgba(0,0,0,.42);
   --elev-1: 0 1px 2px rgba(0,0,0,.16), 0 2px 8px rgba(0,0,0,.10);
   --elev-2: 0 6px 20px rgba(0,0,0,.20);
@@ -172,7 +174,7 @@
   --glass-highlight: none;
   --glass-shadow: var(--shadow);
   --glass-shadow-soft: none;
-  --viewer-scrim: rgba(8,12,20,.78);
+  --viewer-scrim: rgba(17,28,32,.78);
   --glass-blur-1: none;
   --glass-blur-2: none;
   --glass-blur-3: none;

@@ -67,7 +67,7 @@ function remoteUncDenial(candidates, session, config, forwardSlash, extraRoots) 
   if (session && typeof session.cwd === 'string') push(session.cwd);
   if (config && typeof config.defaultWorkspace === 'string') push(config.defaultWorkspace);
   for (const w of (config && Array.isArray(config.recentWorkspaces) ? config.recentWorkspaces : [])) push(w);
-  for (const w of (config && Array.isArray(config.workspaces) ? config.workspaces : [])) { if (w && typeof w === 'object') push(w.path); }
+  for (const w of (config && Array.isArray(config.workspaces) ? config.workspaces : [])) { if (w && w.sessionOnly !== true) push(w.path); }
   for (const r of (Array.isArray(extraRoots) ? extraRoots : [])) push(r);
   for (const u of hits) {
     if (!roots.some(r => u.norm === r || u.norm.startsWith(r + '\\'))) return u.host;
@@ -85,7 +85,7 @@ function createRemoteUncDenial({ realpathForContainment }) {
     if (session && typeof session.cwd === 'string') raw.push(session.cwd);
     if (config && typeof config.defaultWorkspace === 'string') raw.push(config.defaultWorkspace);
     for (const w of (config && Array.isArray(config.recentWorkspaces) ? config.recentWorkspaces : [])) raw.push(w);
-    for (const w of (config && Array.isArray(config.workspaces) ? config.workspaces : [])) { if (w && typeof w === 'object') raw.push(w.path); }
+    for (const w of (config && Array.isArray(config.workspaces) ? config.workspaces : [])) { if (w && w.sessionOnly !== true) raw.push(w.path); }
     const out = [];
     for (const r of [...new Set(raw.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()))].slice(0, 32)) {
       let real = '';

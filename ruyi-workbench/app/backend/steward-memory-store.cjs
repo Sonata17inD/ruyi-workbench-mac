@@ -47,12 +47,13 @@ function createStewardMemoryStore({
     const rows = [...(Array.isArray(config && config.workspaces) ? config.workspaces : []),
       ...(Array.isArray(config && config.recentWorkspaces) ? config.recentWorkspaces : [])];
     for (const row of rows) {
-      const cwd = typeof row === 'string' ? row : String((row && row.cwd) || '');
-      if (cwd && stewardMemoryScopeOf(cwd) === normalized) {
-        return `,只在「${stewardSanitizeText(cwd.split(/[\\/]/).filter(Boolean).pop() || cwd)}」里成立`;
+      const cwd = typeof row === 'string' ? row : String(row?.path || '');
+      const paths = [cwd, ...(row?.aliases || [])];
+      if (cwd && paths.some(dir => stewardMemoryScopeOf(dir) === normalized)) {
+        return `,只在「${stewardSanitizeText(row?.name || cwd.split(/[\\/]/).filter(Boolean).pop() || cwd)}」里成立`;
       }
     }
-    return `,只在某个项目里成立(${normalized.slice('project:'.length, 'project:'.length + 8)})`;
+    return `,只在某个工作区里成立(${normalized.slice('project:'.length, 'project:'.length + 8)})`;
   }
 
   // ── 管家记忆存储(§4)────────────────────────────────────────────────────────────────────

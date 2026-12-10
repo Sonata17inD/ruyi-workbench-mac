@@ -26,6 +26,8 @@ const ok = (condition, label) => {
 const MERMAID_SOURCE = 'flowchart LR\n  A[拼素材] --> B[便宜的 L1]\n  B --> C{够不够?}\n  C -->|够| D[交付]\n  C -->|不够| E[贵的 L2]\n  E --> D';
 const ANSWER = '先看一张结构图：\n\n```mermaid\n' + MERMAID_SOURCE + '\n```\n\n图看完了。';
 // B13：竖排的 8 张图，每张画出来比源码块高得多。
+const CODE_PROMPT = '显示代码示例';
+const CODE_ANSWER = '```javascript\nconst text = "hello";\n```';
 const MANY_PROMPT = '画八张图';
 const MANY_ANSWER = Array.from({ length: 8 }, (_, i) => `第 ${i + 1} 张：\n\n\`\`\`mermaid\nflowchart TD\n  A${i}[开始] --> B${i}[读取]\n  B${i} --> C${i}[整理]\n  C${i} --> D${i}[校验]\n  D${i} --> E${i}[交付]\n\`\`\``).join('\n\n')
   + '\n\n八张图都在上面。';
@@ -75,7 +77,7 @@ async function startProvider(port) {
     if (!(req.url || '').includes('/chat/completions')) { res.writeHead(404); return res.end(); }
     let body = '';
     for await (const chunk of req) body += chunk;
-    const content = body.includes(MANY_PROMPT) ? MANY_ANSWER : ANSWER;
+    const content = body.includes(MANY_PROMPT) ? MANY_ANSWER : body.includes(CODE_PROMPT) ? CODE_ANSWER : ANSWER;
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
     const frame = payload => res.write('data: ' + JSON.stringify(payload) + '\n\n');
     frame({ choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason: null }] });
@@ -253,6 +255,14 @@ try {
   const manyTurn = manyId ? await request(appPort, 'POST', '/api/chat/stream', { sessionId: manyId, message: MANY_PROMPT, cwd: work }, token, 60000) : null;
   ok(Boolean(manyTurn) && manyTurn.status === 200, `A5b 第二条线程（一条回复 8 张图）已跑完（${manyId || '建线程失败'}）`);
 
+  // The workbench restores the most recent chat. Give it a code-only chat so the lazy-load check
+  // observes a fully opened startup chat before a diagram is selected.
+  const startup = await request(appPort, 'POST', '/api/sessions', { title: '代码示例', cwd: work }, token);
+  const startupId = startup?.json?.session?.id;
+  if (!startupId) throw new Error('code-only startup fixture unavailable');
+  const startupTurn = await request(appPort, 'POST', '/api/chat/stream', { sessionId: startupId, message: CODE_PROMPT, cwd: work }, token, 60000);
+  if (startupTurn?.status !== 200) throw new Error('code-only startup turn failed');
+
   const executable = findBrowserExecutable();
   ok(Boolean(executable), 'A6 Edge/Chrome found');
   if (!executable) throw new Error('browser unavailable');
@@ -272,6 +282,15 @@ try {
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
   ok(Boolean(await waitForEval(cdp, READY)), 'A8 首屏就绪');
+  ok(Boolean(await waitForEval(cdp, `window.state?.currentSession?.id === ${JSON.stringify(startupId)}`)), 'A8a 首屏恢复只有代码的对话');
+  const syntax = await waitForEval(cdp, `(() => {
+    const code = document.querySelector('#messages .md pre code.hljs');
+    const keyword = code?.querySelector('.hljs-keyword');
+    if (!keyword) return null;
+    return { keyword: getComputedStyle(keyword).color, panel: getComputedStyle(code.parentElement).backgroundColor, code: getComputedStyle(code).backgroundColor };
+  })()`);
+  ok(syntax?.keyword === 'rgb(237, 185, 88)' && syntax.panel === 'rgb(16, 27, 32)' && syntax.code === 'rgba(0, 0, 0, 0)',
+    `A8c 已高亮的代码沿用如意强调色和代码块底色（${JSON.stringify(syntax)}）`);
   const runtimeRequestCount = "performance.getEntriesByType('resource').filter(entry => new URL(entry.name).pathname.endsWith('/mermaid-runtime.js')).length";
   ok(await cdp.evaluate(runtimeRequestCount) === 0, 'A8b 首屏没有请求 Mermaid 运行时');
   ok(Boolean(await openThread(cdp, sessionId)), 'A9 打开这条线程');
@@ -403,7 +422,9 @@ try {
       for (const label of ['导出 SVG', '导出 PNG']) {
         Array.from(document.querySelectorAll('#messages .mermaid-btn')).find(b => b.textContent === label).click();
       }
-      for (let i = 0; i < 50 && saved.length < 2; i++) await new Promise(r => setTimeout(r, 100));
+      document.getElementById('settingsExportFormat').value = 'html';
+      document.getElementById('settingsExportSessionBtn').click();
+      for (let i = 0; i < 50 && saved.length < 3; i++) await new Promise(r => setTimeout(r, 100));
       const png = saved.find(item => item.type === 'image/png');
       if (png) {
         const bitmap = await createImageBitmap(png.blob);
@@ -420,14 +441,20 @@ try {
         svg.width = root.getAttribute('width');
         svg.height = root.getAttribute('height');
       }
+      const html = saved.find(item => item.name.endsWith('.html'));
+      if (html) html.text = await html.blob.text();
       return saved.map(({ blob, ...rest }) => rest);
     } finally { URL.createObjectURL = create; HTMLAnchorElement.prototype.click = click; }
   })()`);
   ok(exports.some(item => item.name.endsWith('.svg') && item.size > 100), 'B7 SVG export produces a download');
   ok(exports.some(item => item.name.endsWith('.png') && item.type === 'image/png' && item.size > 100), 'B7b PNG export produces a download');
   ok(exports.some(item => item.name.endsWith('.png') && item.cornerAlpha === 255)
-    && exports.some(item => item.name.endsWith('.svg') && /background-color:\s*rgb\(26, 36, 54\)/.test(item.text || '')),
+    && exports.some(item => item.name.endsWith('.svg') && /background-color:\s*rgb\(17, 28, 32\)/.test(item.text || '')),
     `B7c 导出带图的底色（PNG 角落不透明、SVG 根上写着暗色 --panel-2；实得 alpha=${(exports.find(item => item.name.endsWith('.png')) || {}).cornerAlpha}）`);
+  const htmlExport = exports.find(item => item.name.endsWith('.html'));
+  ok(htmlExport?.text.includes('color-scheme: dark;') && htmlExport.text.includes('--bg:#19262b;')
+    && htmlExport.text.includes('--code-bg:#101b20;') && !/<link\b/i.test(htmlExport.text),
+    'B7e 独立 HTML 导出内嵌当前如意主题');
   const svgExport = exports.find(item => item.name.endsWith('.svg')) || {};
   ok(/^\d+$/.test(String(svgExport.width)) && /^\d+$/.test(String(svgExport.height)) && Number(svgExport.height) > 20,
     `B7d 导出的 SVG 带固有宽高（实得 width=${svgExport.width} height=${svgExport.height}；修前 width="100%"、无高）`);
@@ -475,20 +502,31 @@ try {
       }
       return false;
     };
+    block.querySelector('.mermaid-view').click();
+    const stage = document.querySelector('.mermaid-lightbox-stage');
+    const transform = stage.style.transform;
     const before = { theme: block.dataset.mermaidTheme, fill: fillOf(), bg: svgBg() };
     document.documentElement.setAttribute('data-theme', 'light');
     const toLight = await settle('light');
-    const light = { fill: fillOf(), bg: svgBg() };
+    const shape = block.querySelector('.mermaid-view svg .node rect');
+    const light = {
+      fill: fillOf(), bg: svgBg(), lensBg: stage.querySelector('svg').style.backgroundColor,
+      radius: getComputedStyle(shape).rx, shape: shape.outerHTML.slice(0, 250),
+      preservedZoom: transform === stage.style.transform,
+    };
+    document.querySelector('.mermaid-lightbox-btn:last-child').click();
     document.documentElement.setAttribute('data-theme', 'dark');
     const toDark = await settle('dark');
     const dark = { fill: fillOf(), bg: svgBg() };
     return { before, toLight, light, toDark, dark };
   })()`);
-  ok(themed.before.theme === 'dark' && themed.before.fill === 'rgb(34, 51, 90)' && themed.before.bg === 'rgb(26, 36, 54)',
+  ok(themed.before.theme === 'dark' && themed.before.fill === 'rgb(32, 46, 51)' && themed.before.bg === 'rgb(17, 28, 32)',
     `B8a 暗色下节点走工作台色板（填充 ${themed.before.fill}、图底 ${themed.before.bg}；修前是 mermaid 自带的近黑块）`);
-  ok(themed.toLight && themed.light.fill === 'rgb(231, 237, 250)' && themed.light.bg === 'rgb(247, 249, 252)',
+  ok(themed.toLight && themed.light.fill === 'rgb(253, 251, 245)' && themed.light.bg === 'rgb(238, 234, 222)',
     `B8b 切到浅色后同一张图按浅色色板重画（填充 ${themed.light.fill}、图底 ${themed.light.bg}）`);
-  ok(themed.toDark && themed.dark.fill === 'rgb(34, 51, 90)', `B8c 切回暗色也收敛（填充 ${themed.dark.fill}）`);
+  ok(themed.light.lensBg === themed.light.bg && themed.light.preservedZoom, 'B8d 放大查看时切主题，图表和缩放状态同步');
+  ok(themed.light.radius === '6px', `B8e 默认矩形节点使用小圆角（${themed.light.radius} / ${themed.light.shape}）`);
+  ok(themed.toDark && themed.dark.fill === 'rgb(32, 46, 51)', `B8c 切回暗色也收敛（填充 ${themed.dark.fill}）`);
 
   /* ═════════ B9 甘特图：按栏宽排版、刻度去重、排期外的「今天」线去掉 ═════════ */
   const gantt = await cdp.evaluate(`(async () => {
@@ -536,7 +574,7 @@ try {
   ok(outOfRange && outOfRange.width >= 800, `B9b 按栏宽排版（画布宽 ${outOfRange && outOfRange.width}，栏宽 900；修前离屏宿主不定宽，排成一小条）`);
   ok(outOfRange && outOfRange.today === false && inRange.today === true,
     `B9c 「今天」线：排期外去掉（${outOfRange && outOfRange.today}）、排期内保留（${inRange && inRange.today}）`);
-  ok(outOfRange && outOfRange.grid === 'rgb(51, 66, 94)', `B9d 网格线用色板线色而不是继承页面正文色（${outOfRange && outOfRange.grid}）`);
+  ok(outOfRange && outOfRange.grid === 'rgb(60, 76, 80)', `B9d 网格线用色板线色而不是继承页面正文色（${outOfRange && outOfRange.grid}）`);
   const sameDay = labels => labels.filter((label, i, all) => i > 0 && label === all[i - 1]).length;
   ok(topAxis && topAxis.axes.length === 2 && topAxis.axes.every(labels => labels.length >= 4 && sameDay(labels) === 0),
     `B9e 上下两条坐标轴（gantt.topAxis）各自去重、各自留字（${topAxis && topAxis.axes.map(labels => labels.length).join(' / ')}）`);
@@ -563,18 +601,18 @@ try {
       pad: card ? card.paddingTop : '',
       svgBg: svg ? svg.style.backgroundColor : '',
     };
-    if (box) Array.from(box.querySelectorAll('.mermaid-lightbox-btn')).find(b => b.textContent === '关闭').click();
-    document.documentElement.setAttribute('data-theme', 'dark');
-    for (let i = 0; i < 400 && !(block.dataset.mermaidTheme === 'dark' && block.dataset.mermaidState === 'ok'); i++) {
-      await new Promise(r => setTimeout(r, 40));
-    }
     return result;
   })()`);
+  shots.light = path.join(shotDir, 'mermaid-lightbox-light.png');
+  fs.writeFileSync(shots.light, Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  await cdp.evaluate(`document.querySelector('.mermaid-lightbox-btn:last-child')?.click();
+    document.documentElement.setAttribute('data-theme', 'dark'); true`);
+  await waitForEval(cdp, `Boolean(document.querySelector('#messages .mermaid-block[data-mermaid-theme="dark"][data-mermaid-state="ok"]'))`);
   const scrimMatch = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.exec(lightBox.scrim || '');
   const scrimAlpha = scrimMatch ? Number(scrimMatch[4] === undefined ? 1 : scrimMatch[4]) : 0;
   const scrimDark = scrimMatch ? Math.max(Number(scrimMatch[1]), Number(scrimMatch[2]), Number(scrimMatch[3])) < 80 : false;
   ok(scrimDark && scrimAlpha >= 0.5, `B10a 浅色下灯箱幕布是压暗的实色（${lightBox.scrim}；修前是 46% 白毛玻璃，白芯光标糊在里面）`);
-  ok(lightBox.card === 'rgb(247, 249, 252)' && lightBox.pad === '20px' && lightBox.svgBg === 'rgb(247, 249, 252)',
+  ok(lightBox.card === 'rgb(238, 234, 222)' && lightBox.pad === '20px' && lightBox.svgBg === 'rgb(238, 234, 222)',
     `B10b 图落在实底卡片上（卡片 ${lightBox.card}、内边距 ${lightBox.pad}、图底 ${lightBox.svgBg}）`);
   ok(lightBox.cursor === 'grab', `B10c 灯箱仍是抓手光标（${lightBox.cursor}）`);
 
@@ -621,6 +659,9 @@ try {
     const svg = id => box(id).querySelector('.mermaid-view > svg');
     const out = {};
     out.states = Object.fromEntries(Object.keys(cases).map(id => [id, block(id).dataset.mermaidState + (block(id).dataset.mermaidRepaired ? '+repaired' : '')]));
+    out.sankeyColors = Array.from(svg('sankey')?.querySelectorAll('.nodes > .node > rect, .links stop') || [])
+      .map(node => node.getAttribute(node.tagName === 'stop' ? 'stop-color' : 'fill'));
+    out.c4Shapes = Array.from(svg('c4')?.querySelectorAll('rect') || []).map(node => getComputedStyle(node).fill);
     out.sankeyText = svg('sankey') ? Array.from(svg('sankey').querySelectorAll('text')).map(n => n.textContent).join('|') : '';
     // 字落在 span.nodeLabel 里那层 <p> 上（有自己文字节点的那一层），量它。
     const label = svg('styled') && Array.from(svg('styled').querySelectorAll('g.node foreignObject *'))
@@ -677,7 +718,11 @@ try {
     'B11b 其余照常画；真写坏的那张仍回落成源码');
   ok(/线上渠道/.test(audit.sankeyText) && /注册用户/.test(audit.sankeyText) && !/N\d+x/.test(audit.sankeyText),
     `B11c 桑基图画完把代号换回中文节点名（${audit.sankeyText}）`);
-  ok(audit.styledColor === 'rgb(27, 36, 54)', `B11d style A fill:#ffccff 的节点配深字（${audit.styledColor}；修前浅字压浅粉 1.2:1）`);
+  ok(audit.sankeyColors.length > 3 && audit.sankeyColors.every(color => ['#aa462c', '#317972', '#785582'].includes(color)),
+    `B11p 桑基图节点与流带使用如意分类色（${audit.sankeyColors}）`);
+  ok(audit.c4Shapes.includes('rgb(170, 70, 44)') && audit.c4Shapes.includes('rgb(49, 121, 114)'),
+    `B11q C4 的人物和系统使用如意分类色（${audit.c4Shapes}）`);
+  ok(audit.styledColor === 'rgb(25, 38, 43)', `B11d style A fill:#ffccff 的节点配深字（${audit.styledColor}；修前浅字压浅粉 1.2:1）`);
   ok(Array.isArray(audit.links) && audit.links.length > 0 && audit.links.every(href => href === ''),
     `B11e click 画出的链接摘掉 href（修前点一下整个工作台被导走；实得 ${JSON.stringify(audit.links)}）`);
   ok(audit.icons.length >= 2 && audit.icons.every(offset => Math.abs(offset) <= 2),
@@ -686,7 +731,7 @@ try {
   ok(audit.seqRect > 0 && audit.seqRect < 1, `B11h 时序图浅色 rect 高亮块在暗色下变淡，字与箭头读得清（fill-opacity=${audit.seqRect}）`);
   ok(/^\d+px$/.test(audit.wide.minWidth) && audit.wide.scrolls === true,
     `B11i 16 步横向流程图不缩成一条：有最小宽度、改为横向滚动（min-width=${audit.wide.minWidth}）`);
-  ok(audit.autonum && audit.autonum.inline === '' && audit.autonum.fill === 'rgb(15, 21, 32)',
+  ok(audit.autonum && audit.autonum.inline === '' && audit.autonum.fill === 'rgb(25, 38, 43)',
     `B11k 时序图 autonumber 的序号字色不被对比度兜底翻掉（序号画在箭头标记的圆上；实得 ${JSON.stringify(audit.autonum)}）`);
   ok(/«Aggregate Root»/.test(audit.annot) && !/<<Aggregate Root>>|#lt;/.test(audit.annot),
     'B11l 带空格的类注解 <<Aggregate Root>> 仍画成注解（«…»），不被预处理转成实体');
@@ -739,7 +784,7 @@ try {
   const pinned = (await waitForEval(cdp, measure(true), 400)) || (await cdp.evaluate(measure(false)).catch(() => null));
   ok(Boolean(pinned) && pinned.blocks === 8 && pinned.drawnHeight > 1500 && pinned.gap <= 2,
     `B13b 8 张图画完（图共 ${pinned && pinned.drawnHeight}px 高）后聊天区仍贴着底（距底 ${pinned && pinned.gap}px / 总高 ${pinned && pinned.scrollHeight}px；修前停在半途）`);
-  console.log(`SHOTS ${shots.lightbox}`);
+  console.log(`SHOTS ${shots.lightbox} ${shots.light}`);
 } catch (error) {
   fail += 1;
   console.log('FAIL 未预期异常: ' + (error && error.message ? error.message : String(error)));

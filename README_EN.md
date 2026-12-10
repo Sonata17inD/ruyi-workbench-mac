@@ -4,6 +4,8 @@
 
 An offline-first agent workbench for Apple Silicon. Node agents, a Web UI and Python document tools run inside an AppKit/WKWebView host, with native Mac system helpers. Supports Anthropic Messages and OpenAI-compatible providers, local Claude Code and Codex CLIs, MCP tools, Office documents, session recovery and agent collaboration.
 
+Sidebar workspaces organize chats by local folder. Create a folder or add an existing one, then switch from the top bar. Unassigned chats appear under Default. [User guide](ruyi-workbench/docs/manuals/USER-GUIDE_EN.md#workspace)
+
 ## Run Codex with a ChatGPT plan
 
 Install the Codex CLI (for example, `npm install -g @openai/codex`). In **Settings → Connections and tools → Agent CLI**, expand **Codex CLI · ChatGPT**, choose **Continue with ChatGPT**, and authorize plan usage in the system browser. Under **Models & capabilities**, select Codex CLI as the main conversation engine and choose a model available to the account. Use an ordinary workbench thread for streaming chat and Ruyi MCP tools. The Agent CLI settings also provide sign-out and a link to ChatGPT usage.

@@ -20,6 +20,7 @@ import { getLocale, initI18n, setLocale, t, tCount } from './js/i18n.js';
 import { activeTurnUserIsPersisted, captureScrollAnchor, messageDomKey, messageRenderSignature, normalizeTurnSegments, restoreScrollAnchor, turnToolAnchorId } from './js/turn-narrative.js';
 import { createChatScrollController, enableSmoothWheelScroll } from './js/chat-scroll.js';
 import { createSettingsOperationsDomain } from './js/settings-operations.js';
+import { createWorkspaceManager } from './js/workspace-manager.js';
 import { createFileBrowserDomain } from './js/file-browser.js';
 import { ARTIFACT_KIND_ICON, createArtifactChangesDomain } from './js/artifact-changes.js';
 import { createOperationsObservabilityDomain } from './js/operations-observability.js';
@@ -225,6 +226,7 @@ const {
   refreshStatus,
   renderProviders,
   renderStatusLine,
+  renderWorkspacePerms,
   saveConfigPartial,
   saveSettings, saveTemplates,
   updateEngineDependentUI,
@@ -237,6 +239,7 @@ const {
   updateAgentTeamButton: () => updateAgentTeamButton(),
   applyTheme: theme => applyTheme(theme),
   renderWorkspacePicker: () => renderWorkspacePicker(),
+  setWorkspacePermission: (path, key, enabled) => workspaceManager.update({ action: 'permission', path, key, enabled }),
   fetchCapabilities: force => fetchCapabilities(force),
   updateSkillBadge: () => updateSkillBadge(),
   buildEmptyState: () => buildEmptyState(),
@@ -591,10 +594,9 @@ const {
   toggleTheme,
 } = createWorkspacePreferencesDomain({
   apiErrText,
-  saveConfigPartial: patch => saveConfigPartial(patch),
+  setDefaultWorkspace: path => workspaceManager.update({ action: 'setupDefault', path }),
   iconTextBtn: (...args) => iconTextBtn(...args),
   syncMoreMenuLabels: () => syncMoreMenuLabels(),
-  newSession: () => newSession(),
   patchSession: (id, patch) => patchSession(id, patch),
   loadFileTree: () => loadFileTree(),
   popover: (...args) => popover(...args),
@@ -724,11 +726,9 @@ async function resolveDroppedFolder(name, children) {
   catch (e) { toast(t("toast.locateFolderFail", { p1: apiErrText(e) }), 'err'); return; }
   const matches = (r && Array.isArray(r.matches)) ? r.matches : [];
   if (!matches.length) {
-    // v1.0.2 返修二:浏览器安全模型拿不到拖入文件夹的完整路径,指纹搜索对深层目录(如 Videos\…\子目录)
-    // 天然无解 —— 失败时别只闪图标,直接把选择弹层(含粘贴路径输入)送到手边,兜底一步可达。
+    // 指纹搜索找不到目录时，从侧栏打开工作区表单，让用户选择或输入完整路径。
     toast(t("toast.dragPathLost", { p1: name }), 'err');
-    flashWorkspacePicker();
-    pickWorkspace();
+    $('railAddProject').click();
     return;
   }
   // Unique when there is exactly one match, or the top match is a near-certain fingerprint (score ≥0.95).
@@ -737,12 +737,6 @@ async function resolveDroppedFolder(name, children) {
     return;
   }
   chooseWorkspaceMatch(name, matches);
-}
-// Briefly ring the top-bar picker so a zero-hit user knows where the fallback lives.
-function flashWorkspacePicker() {
-  const btn = $('workspacePicker'); if (!btn) return;
-  btn.classList.add('wp-flash');
-  setTimeout(() => btn.classList.remove('wp-flash'), 2400);
 }
 // Confirm bar「将工作目录切换到 <名>?」[切换][取消] + a secondary「设为默认工作区」. Uses buildModal (the
 // dynamic-modal helper) — a lightweight, dismissible sheet. Default action = switch the current session cwd.
@@ -916,6 +910,10 @@ const shellModeController = createShellModeController({
 });
 const { applyShellMode, openInWorkbench, bindShellModeControl } = shellModeController;
 
+const workspaceManager = createWorkspaceManager({ state, apiErrText, onChanged: () => {
+  renderSessions({ refresh: false }); renderWorkspacePicker(); renderWorkspacePerms();
+} });
+
 // 117a：管家壳（第三种壳模式，默认关）。只组合模式与容器骨架；avatar/对话/递话/抽屉/看板归 117b–h。
 const stewardShellDomain = createStewardShellDomain({
   api,
@@ -926,6 +924,8 @@ const stewardShellDomain = createStewardShellDomain({
   closeSettings: () => closeModal('settingsModal'),
   now: () => new Date(),
   openSession, // 117d：左栏行点击＝把中栏换成那条线程
+  newProjectThread: cwd => startFromRail(cwd),
+  showProjectMenu: workspaceManager.showMenu,
   openInWorkbench, // 121-K5：焦点栏／对话流交付卡／左栏行的「在工作台打开」（切视角＋openSession，一处实现）
   modelMenuExtras, // 121-K5（§3.1）：2.0 模型弹层独有的三件全局事，挂线程头那组 chip 的模型菜单尾部
   // 121 走查1-⑤（用户 2026-09-13 走查第 5 条）：线程头那组 chip 改完【这条线程】的引擎／模型／权限
@@ -979,14 +979,17 @@ const { bindAppFrame } = appFrame;
 //     它派的是 steward:new-thread（missionId 空串＝没有事项可挂，composer 的 markNewInMission
 //     把它落到「另起一件」那一档），与抽屉／左栏行上的「＋ 线程」同一条通道，不新起第二条。
 //   工作台视角「＋ 新线程」= 立即开一条线程（2.0 那条 createSession），**并且清空中栏现场**。
-function startFromRail() {
+function startFromRail(cwd) {
   if (document.documentElement.getAttribute('data-shell-mode') === 'steward') {
-    try { document.dispatchEvent(new CustomEvent(STEWARD_NEW_THREAD_EVENT, { detail: { missionId: '', fromSessionId: '' } })); }
-    catch { /* 无 CustomEvent 的宿主 */ }
-    return null;
+    if (!cwd) {
+      try { document.dispatchEvent(new CustomEvent(STEWARD_NEW_THREAD_EVENT, { detail: { missionId: '', fromSessionId: '' } })); }
+      catch { /* 无 CustomEvent 的宿主 */ }
+      return null;
+    }
+    applyShellMode('classic');
   }
   clearThreadStage();
-  return newSession();
+  return newSession({ cwd }).catch(error => toast(apiErrText(error), 'err'));
 }
 // 「清空中栏现场」（用户 2026-09-10 晚追加，§2.3）：消息流、附件托盘、草稿、「它正在跑」卡、
 // 右栏「项目与进度」的本轮变更全部归零，不把上一条线程的任何内容带进新线程；工作区沿用
@@ -1017,6 +1020,8 @@ function bindEvents() {
   bindMigrationCenter({ openIntegrations: () => { openModal('settingsModal'); switchSettingsTab('migration', true); } }); // W2：迁移中心（2026-10 起有自己的页签 #stab-migration）；首启卡两视角都出
   // sidebar
   $('newSessionBtn').onclick = () => { void startFromRail(); };
+  workspaceManager.bind();
+  eventStream.on('thread.removed', () => { void refreshSessions().catch(() => {}); });
   bindRailSessionActions(); // 121-K4：左栏行上「置顶／重命名／删除」的委托（会话怎么改仍在 session-experience 一处）
   // 113b: 侧栏搜索改走去抖的内容搜索（q ≥ 2 字符）；它内部会再调 renderSessions，
   // 失败/关闭/还没回来时自动回退到旧的子串过滤。
@@ -1206,7 +1211,7 @@ async function boot() {
   hydrateIcons(); // UI v3 (§2.15): 把 index.html 静态 chrome 按钮/徽标的 [data-icon] 填充为内联 SVG
   setStreaming(false);
   bindEvents();
-  bindHostActions({ newThread: () => newSession(), chooseWorkspace: () => pickWorkspaceNative(), settings: () => openModal('settingsModal') });
+  bindHostActions({ newThread: () => newSession(), chooseWorkspace: () => pickWorkspace(), settings: () => openModal('settingsModal') });
   applyTheme((() => { try { return localStorage.getItem('wcw.theme') || 'dark'; } catch { return 'dark'; } })());
   restoreToolsCollapsed(); // 桌面外壳首启默认收起工具面板；用户偏好优先
   restoreRightWidth(); initRightResize(); // v3 (§2.7 P2): 恢复右栏三档宽 + 绑定拖拽手柄
@@ -1244,6 +1249,7 @@ async function boot() {
 async function bootData() {
   // 每一步贴上步骤名（诊断里的「出错的那一步」）；不改次序、不改哪几步 await —— 没 await 的两发照旧不 await。
   await bootStep('refreshStatus · GET /api/status', () => refreshStatus());
+  await workspaceManager.refresh();
   await bootStep('refreshSessions · GET /api/sessions', () => refreshSessions());
   loadAgentWorkflows();
   refreshPlaybooks(); // v0.9-S2: load playbook cards for the empty state (best-effort, non-blocking)

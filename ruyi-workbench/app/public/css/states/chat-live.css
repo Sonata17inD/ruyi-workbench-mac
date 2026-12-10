@@ -223,6 +223,7 @@
 
 /* v0.8-S7: muted badge on a user interjection (steering) message */
 .steered-badge { display: inline-block; align-self: flex-start; margin-bottom: 4px; padding: 1px 7px; border-radius: 999px; font-size: var(--fs-xs); line-height: 1.6; color: var(--muted); background: color-mix(in srgb, var(--muted) 12%, transparent); border: 1px solid color-mix(in srgb, var(--muted) 24%, transparent); }
+.steered-badge.is-injected { color: var(--ok); background: var(--ok-soft); border-color: var(--ok); font-weight: 600; }
 
 /* per-message actions + usage */
 /* 第23波: 消息操作条改为【浮层】—— 之前 opacity:0 但常驻占 36px,每条消息下方留一段死白,读起来发散。现在绝对定位

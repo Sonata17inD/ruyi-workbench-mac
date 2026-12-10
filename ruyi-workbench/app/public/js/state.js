@@ -11,6 +11,9 @@
 export const state = {
   status: null,
   config: {},
+  workspaceCatalog: null,
+  workspaceSelectionPath: '',
+  workspaceRevision: 0,
   sessions: [],
   currentSession: null,
   attachments: [],

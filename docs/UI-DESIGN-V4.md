@@ -1,6 +1,6 @@
 # UI-DESIGN-V4 · 现代毛玻璃质感(定稿)
 
-> 双主题的实际色值见 `ruyi-workbench/app/public/css/tokens.css` 和 `css/themes/color-schemes.css`。
+> 本文保留 V4 毛玻璃方案的设计记录。当前 Mac 界面使用实色阅读区、圆角和细线描边。图表、代码高亮及预览沿用同一套浅色和深色主题。[当前界面与导出](../ruyi-workbench/docs/ARCHITECTURE_CN.md#界面与导出) · [主题色值](../ruyi-workbench/app/public/css/themes/color-schemes.css)
 
 ## 1. 总体语言:从"纯色平铺"到"分层磨砂"
 

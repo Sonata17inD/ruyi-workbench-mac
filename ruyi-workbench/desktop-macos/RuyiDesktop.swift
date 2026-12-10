@@ -181,7 +181,7 @@ final class RuyiDesktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         menu.addItem(edit)
         let file = NSMenuItem()
         file.submenu = NSMenu(title: "文件")
-        for (title, action, key) in [("新建线程", #selector(newThread), "n"), ("选择工作文件夹…", #selector(chooseWorkspace), "o"),
+        for (title, action, key) in [("新建线程", #selector(newThread), "n"), ("切换工作区…", #selector(chooseWorkspace), "o"),
                                      ("设置…", #selector(showSettings), ","), ("关闭窗口", #selector(NSWindow.performClose(_:)), "w")] {
             let item = file.submenu!.addItem(withTitle: title, action: action, keyEquivalent: key)
             if key != "w" { item.target = self }

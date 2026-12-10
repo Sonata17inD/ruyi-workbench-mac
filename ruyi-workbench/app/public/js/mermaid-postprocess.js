@@ -3,7 +3,7 @@
 // 宿主已挂进文档、有确定宽度,所以这里量得到字宽与计算样式;只动本模块刚拿到的那份 SVG,
 // 灯箱与导出拿到的也是收尾后的这一份。每一步都包在 try 里:收尾失败就保留 mermaid 的原样输出。
 //
-// 导出:polishMermaidSvg(svg, { palette, source, labels })。
+// 导出:polishMermaidSvg(svg, { palette, categorical, source, labels })。
 
 // ── 颜色小工具 ────────────────────────────────────────────────────────────────────
 function parseColor(value) {
@@ -159,8 +159,6 @@ function thinXyAxisLabels(svg) {
 //   a. 时序图的 rect / box 高亮块:降低填充不透明度,直到主题字色在上面 ≥ 4.5:1(箭头与字一起读得清);
 //   b. 每一段文字:找它身后最上层的填充形状(含 HTML 标签自己的底色),对比不足 3.5:1 就换成深墨或白;
 //   c. 连线:与图底对比不足 2:1 的描边改回主题线色(连同它引用的箭头标记)。
-const INK_DARK = { r: 27, g: 36, b: 54, a: 1 };       // --ink(浅色主题)
-const INK_LIGHT = { r: 255, g: 255, b: 255, a: 1 };
 function fadeSequenceRegions(svg, background, ink) {
   for (const rect of Array.from(svg.querySelectorAll('rect.rect'))) {
     const style = computed(rect);
@@ -202,7 +200,7 @@ function htmlBackdrop(el, stop) {
   }
   return null;
 }
-function fixTextContrast(svg, background) {
+function fixTextContrast(svg, background, inkDark, inkLight) {
   const shapes = [];
   for (const shape of Array.from(svg.querySelectorAll('rect, path, polygon, circle, ellipse'))) {
     if (shape.closest('marker, defs, clipPath, mask, pattern')) continue;
@@ -236,7 +234,7 @@ function fixTextContrast(svg, background) {
     }
     const current = contrast(over(ink, behind), behind);
     if (current >= 3.5) continue;
-    const best = contrast(INK_DARK, behind) >= contrast(INK_LIGHT, behind) ? INK_DARK : INK_LIGHT;
+    const best = contrast(inkDark, behind) >= contrast(inkLight, behind) ? inkDark : inkLight;
     if (contrast(best, behind) < current * 1.5) continue;
     el.style.setProperty(html ? 'color' : 'fill', toCss(best), 'important');
   }
@@ -263,20 +261,33 @@ function fixEdgeContrast(svg, background, lineColor) {
   }
 }
 
+// The Sankey renderer writes its default Tableau colors directly into the SVG, including both gradient stops.
+const SANKEY_DEFAULT_COLORS = ['#4e79a7', '#f28e2c', '#e15759', '#76b7b2', '#59a14f', '#edc949', '#af7aa1', '#ff9da7', '#9c755f', '#bab0ab'];
+function recolorSankey(svg, categorical) {
+  for (const [selector, attr] of [['.nodes > .node > rect', 'fill'], ['.links stop', 'stop-color']]) {
+    for (const node of svg.querySelectorAll(selector)) {
+      const index = SANKEY_DEFAULT_COLORS.indexOf(node.getAttribute(attr)?.toLowerCase());
+      if (index >= 0) node.setAttribute(attr, categorical[index]);
+    }
+  }
+}
+
 // palette: { background, textColor, lineColor }(取自 mermaid-runtime.js 的主题色板)。
 // source: 渲染用的源码(判断 tickInterval);labels: 桑基图的代号表(repair 时才有)。
-export function polishMermaidSvg(svg, { palette, source = '', labels = null } = {}) {
+export function polishMermaidSvg(svg, { palette, categorical, source = '', labels = null } = {}) {
   if (!svg || typeof svg.querySelectorAll !== 'function') return;
   const kind = svg.getAttribute('aria-roledescription') || '';
   const step = fn => { try { fn(); } catch { /* 这一步收尾失败,保留 mermaid 原样 */ } };
   step(() => inertLinks(svg));
   if (labels) step(() => restoreSankeyLabels(svg, labels));
+  if (kind === 'sankey' && categorical) step(() => recolorSankey(svg, categorical));
   if (kind === 'gantt') step(() => tidyGanttSvg(svg, { explicitTicks: /\btickInterval\b/.test(source) }));
   if (kind === 'quadrantChart') step(() => widenQuadrant(svg));
   if (kind === 'xychart') step(() => thinXyAxisLabels(svg));
   const background = palette && parseColor(palette.background);
   if (!background) return;
-  if (kind === 'sequence') step(() => fadeSequenceRegions(svg, background, parseColor(palette.textColor) || INK_LIGHT));
-  step(() => fixTextContrast(svg, background));
+  if (kind === 'sequence') step(() => fadeSequenceRegions(svg, background, parseColor(palette.textColor)));
+  step(() => fixTextContrast(svg, background, parseColor(palette.darkMode ? palette.sequenceNumberColor : palette.primaryTextColor),
+    parseColor(palette.darkMode ? palette.primaryTextColor : palette.sequenceNumberColor)));
   step(() => fixEdgeContrast(svg, background, palette.lineColor));
 }

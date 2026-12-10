@@ -115,6 +115,9 @@ function parseTokenBlock(css, selector) {
     { name: 'preview-muted/surface', a: '--preview-muted', b: '--preview-surface', min: 4.5 },
     { name: 'preview-bg/accent', a: '--preview-bg', b: '--preview-accent', min: 4.5 },
     { name: 'preview-hot/bg', a: '--preview-hot', b: '--preview-bg', min: 4.5 },
+    ...['accent', 'preview-hot', 'syntax-literal', 'ok', 'muted'].map(token => ({
+      name: `code: ${token}/code-bg`, a: `--${token}`, b: '--code-bg', min: 4.5,
+    })),
   ];
   for (const [tname, tokens] of [['dark', dark], ['light', light]]) {
     if (!tokens) continue;

@@ -10,7 +10,7 @@ const { normalizePricing } = require('./provider-pricing.cjs');
 const { normalizeStoragePolicy } = require('./storage-policy.cjs');
 const { managedWorkspacePath, createConfigDefaults, THREAD_INDEX_RECENT_DEFAULT, THREAD_INDEX_RECENT_MIN, THREAD_INDEX_RECENT_MAX } =
   require('./config-defaults.cjs');
-const { WORKSPACE_NOTE_MAX, WORKSPACE_TABLE_CAP } = require('./config-workspaces.cjs');
+const { WORKSPACE_NAME_LIMIT, WORKSPACE_NOTE_MAX, WORKSPACE_TABLE_CAP, WORKSPACE_CATALOG_CAP } = require('./config-workspaces.cjs');
 
 // 浏览器目标的合法模式(normalizeConfig 清洗与 mcp_configure set-browser 的入口校验共用一份,别再各抄一个数组)。
 const BROWSER_AUTOMATION_MODES = ['system', 'managed', 'custom', 'cdp', 'bundled'];
@@ -622,6 +622,15 @@ function createConfigSchema({ CONFIG_SCHEMA, VERSION, SKILL_ID_RE, samePathKey, 
         if (seen.has(key)) return;
         seen.add(key);
         const entry = { path: p, read: raw.read !== false, write: raw.write !== false, execute: raw.execute !== false };
+        const name = typeof raw.name === 'string' ? raw.name.trim().replace(/[\x00-\x1f]/g, '').slice(0, WORKSPACE_NAME_LIMIT) : '';
+        if (name) entry.name = name;
+        if (raw.pinned === true) entry.pinned = true;
+        if (raw.sessionOnly === true) entry.sessionOnly = true;
+        if (Array.isArray(raw.aliases)) {
+          const aliases = [...new Set(raw.aliases.filter(alias => typeof alias === 'string' && path.isAbsolute(alias))
+            .map(normalizeWorkspacePathString))].filter(alias => alias && alias !== p).slice(0, 12);
+          if (aliases.length) entry.aliases = aliases;
+        }
         // 117w-W1 提交②(§11.19.2):可选备注 —— 用户在设置里给工作区写一句「股票资料」之类,管家的
         // 候选表投影按「末段名 + 备注」渲染(见 13o stewardWorkspaceTableBlock)。空/非字符串一律【不写字段】
         // (缺省不写而不是写空串:老配置逐字节不变,JSON.stringify 比较不会因为多一个 "" 就判成 changed)。
@@ -629,7 +638,8 @@ function createConfigSchema({ CONFIG_SCHEMA, VERSION, SKILL_ID_RE, samePathKey, 
         if (note) entry.note = note;
         clean.push(entry);
       };
-      for (const e of rawArr) { pushWs(e); if (clean.length >= WORKSPACE_TABLE_CAP) break; }
+      const limit = config.workspaceCatalogV1 === true ? WORKSPACE_CATALOG_CAP : WORKSPACE_TABLE_CAP;
+      for (const e of rawArr) { pushWs(e); if (clean.length >= limit) break; }
       // W7:如意自己开的文件夹不留在常用工作区里(迁出),用户亲手加回去的算他的(收编)。见 normalizeStewardManagedWorkspaces。
       {
         const split = normalizeStewardManagedWorkspaces(config, clean);
@@ -637,7 +647,7 @@ function createConfigSchema({ CONFIG_SCHEMA, VERSION, SKILL_ID_RE, samePathKey, 
         config.stewardManagedWorkspaces = split.managed;
       }
       config.workspaces = clean;
-      const primary = clean.length ? clean[0].path : (typeof config.defaultWorkspace === 'string' && config.defaultWorkspace.trim() ? config.defaultWorkspace : managedDefault);
+      const primary = config.workspaceCatalogV1 !== true && clean.length ? clean[0].path : config.defaultWorkspace || managedDefault;
       if (config.defaultWorkspace !== primary) { config.defaultWorkspace = primary; }
       const ab = config.allowOutsideWorkspace === true;
       config.allowOutsideWorkspace = ab;

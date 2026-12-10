@@ -6,37 +6,10 @@
 .workspace-picker:hover { border-color: var(--line-2); background: var(--panel-3); color: var(--ink); }
 .workspace-picker .wp-icon { flex: none; font-size: var(--fs-sm); }
 .workspace-picker .wp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* zero-hit flash: ring the picker so the user notices the fallback */
-@keyframes wp-ring { 0%,100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); } }
-.workspace-picker.wp-flash { animation: wp-ring 0.8s ease-in-out 3; border-color: var(--accent); }
-/* v1.0.2 (G6) → 3.0 收口重做:工作文件夹选择器 popover。自上而下:主力「浏览文件夹…」(系统文件夹窗口)→ 常用工作区
-   → 最近用过 → 粘贴路径兜底。每行 = 文件夹图标 + 名字 + 完整路径(过长从左边省略,留住末几级)。 */
+/* Shared workspace switcher: each row shows the display name and its directory. */
 .wp-pop { display: flex; flex-direction: column; gap: 6px; width: min(380px, calc(100vw - 32px)); }
-.wp-pop-browse { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 0; padding: 9px 12px; text-align: left;
-  background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent); border-radius: var(--radius-sm); cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
-.wp-pop-browse:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-.wp-pop-browse:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.wp-pop-browse > svg { flex: none; }
-.wp-pop-browse-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.wp-pop-browse-label { font-size: var(--fs-md); font-weight: 600; line-height: 1.3; white-space: normal; }
-.wp-pop-browse-hint { font-size: var(--fs-xs); line-height: 1.35; opacity: 0.85; white-space: normal; overflow-wrap: anywhere; }
-.wp-pop-or { margin-top: 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
-.wp-pop-row { display: flex; gap: 6px; }
-.wp-pop-input { flex: 1; min-width: 0; padding: 7px 9px; font-size: var(--fs-sm); font-family: var(--mono);
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); }
-.wp-pop-input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
-.wp-pop-input[aria-invalid="true"] { border-color: var(--danger); }
-.wp-pop-go { flex: none; min-height: 0; padding: 7px 14px; font-size: var(--fs-sm); background: var(--panel-2); color: var(--ink);
-  border: 1px solid var(--line-2); border-radius: var(--radius-sm); cursor: pointer; }
-.wp-pop-go:hover { background: var(--panel-3); border-color: var(--accent); color: var(--accent); }
-.wp-pop-err { font-size: var(--fs-xs); line-height: 1.45; color: var(--danger-fg); }
-.wp-pop-err[hidden] { display: none; }
-
-/* v2.7.2: 常用工作区优先级(popover 列表 + 文件面板 chips) */
 .wp-fav-title { margin-top: 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .wp-fav-list { display: flex; flex-direction: column; gap: 2px; max-height: 30vh; overflow: auto; }
-.wp-recent-list { max-height: 18vh; }
 .wp-fav-empty { padding: 6px 4px; font-size: var(--fs-xs); color: var(--muted); line-height: 1.5; }
 .wp-fav-item { position: relative; display: flex; align-items: center; gap: 4px; border-radius: var(--radius-sm);
   border: 1px solid transparent; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
@@ -56,14 +29,6 @@
 .wp-fav-path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left;
   font-family: var(--mono); font-size: var(--fs-xs); color: var(--muted); }
 .wp-fav-path > bdi { direction: ltr; unicode-bidi: isolate; }
-.wp-fav-btns { flex: none; display: flex; gap: 2px; padding-right: 4px; opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }
-.wp-fav-item:hover .wp-fav-btns, .wp-fav-item:focus-within .wp-fav-btns { opacity: 1; }
-.wp-fav-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; min-height: 0; padding: 0;
-  border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
-.wp-fav-btn:hover:not(:disabled) { background: var(--panel-3); border-color: var(--line-2); color: var(--ink); }
-.wp-fav-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; opacity: 1; }
-.wp-fav-btn:disabled { opacity: 0.35; cursor: default; }
-@media (hover: none) { .wp-fav-btns { opacity: 1; } }
 .ws-fav-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 6px 6px; }
 .ws-fav-chip { max-width: 160px; padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px;
   background: var(--panel-2); color: var(--ink-2); font-size: var(--fs-xs); overflow: hidden;

@@ -19,6 +19,9 @@ const WORKSPACE_NOTE_MAX = 80;
 // W7 起派生不再往 workspaces[] 追加(改登记进 stewardManagedWorkspaces),13k 那道「派生前帽检查」
 // 随之退役;64 保持不动 —— 存量用户的表可能已经长过 20,改回去会截掉他们的行。
 const WORKSPACE_TABLE_CAP = 64;
+const WORKSPACE_NAME_LIMIT = 100;
+// Preserve the combined capacity of the previous workspace and sidebar lists during migration.
+const WORKSPACE_CATALOG_CAP = WORKSPACE_TABLE_CAP + 256;
 // W7:如意自己开的文件夹那张表(stewardManagedWorkspaces)的行数上限。满了从【最老】的那一行起丢 ——
 // 不像 workspaces[] 那样拒开线程:这张表用户在界面上看不见、也清不了,拒只会让管家卡死。被挤掉的
 // 目录还在磁盘上,线程照常能用,只是不再出现在管家的已知工作区清单里。
@@ -79,7 +82,8 @@ function createWorkspaceConfig() {
       const known = byKey.get(key);
       if (known) { known.adopted = true; kept.push(row); return; }
       const underFactoryRoot = rootIsFactory && stewardManagedWorkspaceKey(path.dirname(row.path)) === stewardManagedWorkspaceKey(factoryRoot);
-      const legacy = index > 0 && path.isAbsolute(row.path) && (row.note === STEWARD_WORKSPACE_LEGACY_NOTE || underFactoryRoot);
+      const legacy = config.workspaceCatalogV1 !== true && index > 0 && path.isAbsolute(row.path)
+        && (row.note === STEWARD_WORKSPACE_LEGACY_NOTE || underFactoryRoot);
       if (!legacy) { kept.push(row); return; }
       const entry = { path: row.path, at: '' };
       managed.push(entry);
@@ -91,4 +95,4 @@ function createWorkspaceConfig() {
   return { normalizeWorkspacePathString, normalizeStewardManagedWorkspaces };
 }
 
-module.exports = { createWorkspaceConfig, WORKSPACE_NOTE_MAX, WORKSPACE_TABLE_CAP };
+module.exports = { createWorkspaceConfig, WORKSPACE_NAME_LIMIT, WORKSPACE_NOTE_MAX, WORKSPACE_TABLE_CAP, WORKSPACE_CATALOG_CAP };

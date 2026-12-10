@@ -16,6 +16,8 @@ node ruyi-workbench/tools/build-macos-desktop.js
 open ruyi-workbench/dist/Ruyi.app
 ```
 
+每次构建更新同一个本机开发入口 `dist/Ruyi.app`。它默认使用 `~/.ruyi-workbench`，并从当前源码目录加载工作台。验证离线发行或需要回退时，再保留对应的候选包。清理过期构建时，分别核对应用路径和业务数据根。
+
 也可直接运行同一个宿主，Finder 与终端入口共用依赖发现和服务管理。
 
 ```sh

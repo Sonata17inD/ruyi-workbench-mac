@@ -1,7 +1,7 @@
 # 路由清册(第 103 波 103a · 机器生成)
 
 > 由 `dev-harness/route-inventory.js` 生成,`route-inventory.static.e2e.js` 重算比对;手改无效。
-> 判定点 175(精确 152 / 前缀 11 / 正则 12),ROUTE_AUTH 161 条,生成于 2026-11-24T04:05:42.378Z。
+> 判定点 176(精确 153 / 前缀 11 / 正则 12),ROUTE_AUTH 163 条,生成于 2026-12-10T04:10:00.663Z。
 
 鉴权级别:`open` 低敏读 · `origin` 同源 · `token` 始终 token · `token-browser` 浏览器须 token/loopback 须同源 · `body-token` handler 自查 body token · `host-gate` 顶层 host 门(非 /api)。`self` = handler 内另有 tokenOk 纵深自查。
 
@@ -84,7 +84,7 @@
 
 | 方法 | 路径 | 形态 | auth | handler | 测试覆盖 |
 |---|---|---|---|---|---|
-| POST | `/api/config` | exact | token | ../backend/configuration-routes.cjs · `handleConfigurationApiRoutes` | agent-coordination.e2e.js, agent-team-mode.e2e.js, agent-wake.e2e.js 等 68 件 |
+| POST | `/api/config` | exact | token | ../backend/configuration-routes.cjs · `handleConfigurationApiRoutes` | agent-coordination.e2e.js, agent-team-mode.e2e.js, agent-wake.e2e.js 等 70 件 |
 | GET | `/api/agent-roles` | exact | token-browser | ../backend/configuration-routes.cjs · `handleConfigurationApiRoutes` | auth-deny-default.e2e.js, config-mutate-mcp-parity.e2e.js, frontend-domains.static.e2e.js 等 7 件 |
 | POST | `/api/agent-roles` | exact | token | ../backend/configuration-routes.cjs · `handleConfigurationApiRoutes` | auth-deny-default.e2e.js, config-mutate-mcp-parity.e2e.js, frontend-domains.static.e2e.js 等 7 件 |
 | GET | `/api/agent-workflows` | exact | token-browser | ../backend/configuration-routes.cjs · `handleConfigurationApiRoutes` | agent-workflow-audit-fixes.e2e.js, auth-deny-default.e2e.js, meta-guard.e2e.js 等 6 件 |
@@ -201,8 +201,8 @@
 
 | 方法 | 路径 | 形态 | auth | handler | 测试覆盖 |
 |---|---|---|---|---|---|
-| GET | `/api/missions` | exact | token-browser self | ../backend/mission-routes.cjs · `handleMissionsApiRoutes` | acceptance-provenance.e2e.js, action-feedback.browser.e2e.js, agent-workflow-replan-approve.e2e.js 等 56 件 |
-| POST | `/api/missions` | exact | token self | ../backend/mission-routes.cjs · `handleMissionsApiRoutes` | acceptance-provenance.e2e.js, action-feedback.browser.e2e.js, agent-workflow-replan-approve.e2e.js 等 56 件 |
+| GET | `/api/missions` | exact | token-browser self | ../backend/mission-routes.cjs · `handleMissionsApiRoutes` | acceptance-provenance.e2e.js, action-feedback.browser.e2e.js, agent-workflow-replan-approve.e2e.js 等 57 件 |
+| POST | `/api/missions` | exact | token self | ../backend/mission-routes.cjs · `handleMissionsApiRoutes` | acceptance-provenance.e2e.js, action-feedback.browser.e2e.js, agent-workflow-replan-approve.e2e.js 等 57 件 |
 | PATCH/POST | `/api/missions/:missionId` | regex | token self | ../backend/mission-routes.cjs · `handleMissionsApiRoutes` | acceptance-provenance.e2e.js, action-feedback.browser.e2e.js, agent-workflow-replan-approve.e2e.js 等 35 件 |
 | POST | `/api/missions/:missionId/threads` | regex | token self | ../backend/mission-routes.cjs · `handleMissionsApiRoutes` | acceptance-provenance.e2e.js, action-feedback.browser.e2e.js, agent-workflow-replan-approve.e2e.js 等 35 件 |
 | POST | `/api/missions/:missionId/merge` | regex | token self | ../backend/mission-routes.cjs · `handleMissionsApiRoutes` | acceptance-provenance.e2e.js, action-feedback.browser.e2e.js, agent-workflow-replan-approve.e2e.js 等 35 件 |
@@ -214,7 +214,7 @@
 | 方法 | 路径 | 形态 | auth | handler | 测试覆盖 |
 |---|---|---|---|---|---|
 | POST | `/api/todo` | exact | body-token | ../backend/mission-ledger-routes.cjs · `handleMissionLedgerApiRoutes` | event-stream.e2e.js, todo-loopback.e2e.js, http-input-hardening.test.js 等 4 件 |
-| GET/POST | `/api/mission` | exact | body-token self | ../backend/mission-ledger-routes.cjs · `handleMissionLedgerApiRoutes` | acceptance-provenance.e2e.js, action-feedback.browser.e2e.js, agent-workflow-replan-approve.e2e.js 等 71 件 |
+| GET/POST | `/api/mission` | exact | body-token self | ../backend/mission-ledger-routes.cjs · `handleMissionLedgerApiRoutes` | acceptance-provenance.e2e.js, action-feedback.browser.e2e.js, agent-workflow-replan-approve.e2e.js 等 72 件 |
 
 ## playbook(5)
 
@@ -331,12 +331,13 @@
 |---|---|---|---|---|---|
 | POST | `/api/tools/` | prefix | token | ../backend/tool-routes.cjs · `handleToolApiRoutes` | audit-w23.e2e.js, autonomy-shell-sandbox.e2e.js, background-completion.e2e.js 等 25 件 |
 
-## workspace(4)
+## workspace(5)
 
 | 方法 | 路径 | 形态 | auth | handler | 测试覆盖 |
 |---|---|---|---|---|---|
+| GET/POST | `/api/workspace/catalog` | exact | token | ../backend/workspace-routes.cjs · `handleWorkspaceApiRoutes` | macos-desktop-bridge.e2e.js, rail-session-search.browser.e2e.js, settings-wave1.browser.e2e.js 等 4 件 |
 | POST | `/api/workspace/resolve` | exact | token | ../backend/workspace-routes.cjs · `handleWorkspaceApiRoutes` | macos-desktop-bridge.e2e.js, workspace-resolve.e2e.js |
-| POST | `/api/pick-folder` | exact | token | ../backend/workspace-routes.cjs · `handleWorkspaceApiRoutes` | macos-desktop-bridge.e2e.js, onboarding-workspace.browser.e2e.js, settings-wave1.browser.e2e.js 等 5 件 |
+| POST | `/api/pick-folder` | exact | token | ../backend/workspace-routes.cjs · `handleWorkspaceApiRoutes` | macos-desktop-bridge.e2e.js, onboarding-workspace.browser.e2e.js, rail-session-search.browser.e2e.js 等 5 件 |
 | POST | `/api/workspace/dedicated` | exact | token | ../backend/workspace-routes.cjs · `handleWorkspaceApiRoutes` | onboarding-workspace.browser.e2e.js |
 | POST | `/api/pick-file` | exact | token | ../backend/workspace-routes.cjs · `handleWorkspaceApiRoutes` | macos-desktop-bridge.e2e.js, workspace-resolve.e2e.js |
 

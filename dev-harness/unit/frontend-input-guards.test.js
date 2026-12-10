@@ -30,8 +30,7 @@ const GUARDED_HANDLERS = [
   ['js/navigation-controls.js', "inp.addEventListener('keydown', e =>"],             // 会话重命名
   ['js/navigation-controls.js', "custom.addEventListener('keydown', e =>"],          // 上下文窗口自定义上限
   ['js/skills-memory.js', "search.addEventListener('keydown', event =>"],            // 技能搜索
-  ['js/workspace-preferences.js', "input.addEventListener('keydown', e =>"],         // 粘贴工作区路径
-  ['js/provider-settings.js', "addInput.addEventListener('keydown', e =>"],          // 设置里加工作区
+  ['js/workspace-manager.js', 'form.onkeydown = event =>'],                           // 新建和编辑工作区
   ['js/onboarding-wizard.js', 'pathInput.onkeydown = e =>'],                          // 首启向导路径
   ['js/popover.js', 'const onKey = e =>'],                                            // 浮层 Esc
   ['js/steward-chips.js', 'menu.onkeydown = event =>'],                               // 管家菜单(焦点可在搜索框)

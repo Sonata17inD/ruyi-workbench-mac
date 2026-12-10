@@ -56,6 +56,22 @@ export function visibleFavoriteWorkspaces(rows, ctx) {
   return (Array.isArray(rows) ? rows : []).filter(row => row && String(row.path || '') && !isRuyiOwnedWorkspace(row.path, ctx));
 }
 
+export function workspacePaths(row) {
+  return [row.path, ...(row.aliases || [])].map(workspaceKey);
+}
+
+export function listedWorkspaces(state) {
+  const reserved = new Set((state?.workspaceCatalog?.defaultPaths || []).map(workspaceKey));
+  return visibleFavoriteWorkspaces(state?.config?.workspaces, {
+    dataRoot: state?.status?.dataRoot, dataRootAliases: state?.status?.dataRootAliases,
+    owned: state?.config?.stewardManagedWorkspaces,
+  }).filter(row => !workspacePaths(row).some(path => reserved.has(path)));
+}
+
+export function workspaceLabel(row) {
+  return row.name || workspaceKey(row.path).split('/').pop() || row.path;
+}
+
 // 工作文件夹路径的两个纯判定（原在 workspace-preferences.js，设置页「添加/默认工作文件夹」要同一口径所以搬到这里）。
 export function stripWrappingQuotes(value) {
   const raw = String(value ?? '');

@@ -29,7 +29,7 @@ function createSessionRoutes({
     if (!target || target.unresolvable) return false;
     const rootsRaw = [config && config.defaultWorkspace ? config.defaultWorkspace : os.homedir()];
     for (const w of (config && Array.isArray(config.workspaces) ? config.workspaces : [])) {
-      if (w && typeof w === 'object' && typeof w.path === 'string' && w.path.trim()) rootsRaw.push(w.path.trim());
+      if (w && typeof w === 'object' && w.sessionOnly !== true && typeof w.path === 'string' && w.path.trim()) rootsRaw.push(w.path.trim());
     }
     for (const rootRaw of rootsRaw) {
       if (typeof rootRaw !== 'string' || !rootRaw.trim()) continue;

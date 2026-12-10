@@ -4,6 +4,7 @@ import { createDeadlinePoll } from './deadline-poll.js';
 import './mission-state.js';
 import { apiRaw } from './net.js';
 import { getLocale } from './i18n.js';
+import { listedWorkspaces, workspaceKey, workspaceLabel, workspacePaths } from './util.js';
 import { runFaults, validProjectedRunHealth, validExecutionSnapshot, appendResourceReadHealth } from './run-health.js';
 // 注（走查 S-14）：elapsedLabel 自此本模块不再直接调用（左栏在跑行改说「3 分钟前」，不印 `2s` 缩写）；import 保留，
 // 因为 steward-board.static B3 逐字钉着「时长文案是 import 复用、不是复制」。
@@ -97,6 +98,16 @@ export const STEWARD_BOARD_ASKS_YOU_KEYS = Object.freeze({
 export const STEWARD_NEW_THREAD_EVENT = 'steward:new-thread';
 export const STEWARD_FOCUS_THREAD_EVENT = 'steward:focus-thread';
 export const STEWARD_OPEN_THREAD_EVENT = 'steward:open-thread';
+const PROJECT_FOLD_KEY = 'wcw.collapsedProjects';
+const PROJECT_PAGE_SIZE = 10;
+
+function readCollapsedProjects() {
+  try {
+    const saved = JSON.parse(globalThis.localStorage.getItem(PROJECT_FOLD_KEY));
+    if (Array.isArray(saved)) return new Set(saved.filter(key => typeof key === 'string'));
+  } catch { /* local preferences may be unavailable */ }
+  return new Set();
+}
 
 // ── 121-K4 左栏：五组与「这一件该落在哪一组」（34 号文 §2.3）──────────────────────
 // 顺序即屏幕上的顺序（最需要你的在最上面），别重排。
@@ -173,6 +184,8 @@ export function createStewardBoard({
   // 121-K4（§2.3 点击语义）：工作台视角里点一行＝真的把中栏换成那条线程，所以本模块要认识
   // openSession（组合根那一个，与抽屉的「在工作台打开」同一份实现，不另起第二条路）。
   openSession = async () => {},
+  newProjectThread = async () => {},
+  showProjectMenu = () => {},
   // 121-K4：左栏搜索（Ctrl+K）的后端内容搜索结果快照（113b 那条路由与去抖仍住 session-experience，
   // 本模块只读它算好的 { query, results } —— 不发第二发请求，也不自己去抖）。
   searchState = () => null,
@@ -496,7 +509,6 @@ export function createStewardBoard({
   // ── ① 左栏的登记表与小判据（§2.3）──────────────────────────────────────────────
   // 组头计数与「点开即滚到那一组」的去处都读这一张表，不在别处写第二份组名。
   const RAIL_GROUP_LABELS = Object.freeze({
-    pinned: 'archive.pinned', recent: 'archive.recent',
     needs_you: 'rail.group.needsYou',
     running: 'rail.group.running',
     queued: 'rail.group.queued',
@@ -507,22 +519,65 @@ export function createStewardBoard({
   });
   // 「更早」默认折叠（§2.3）；其余各组默认展开。用户点过就记在这一程里（不落本机偏好）。
   const railGroupClosed = new Map([['earlier', true]]);
+  const collapsedProjects = readCollapsedProjects();
+  const projectPageSizes = new Map();
   const railTaskOpenById = new Map();   // missionId -> 用户显式点过的展开状态（没点过就按默认判）
 
   function railGroupOpen(key) {
     return railGroupClosed.get(key) !== true;
   }
-  function railGroupHead(key, count, open) {
+  function setProjectCollapsed(key, closed) {
+    if (closed) collapsedProjects.add(key);
+    else collapsedProjects.delete(key);
+    try { globalThis.localStorage.setItem(PROJECT_FOLD_KEY, JSON.stringify([...collapsedProjects])); } catch { /* in-memory preference still works */ }
+  }
+  function railGroupHead(key, count, open, project, searching) {
     const head = el('div', 'rail-gh');
-    const toggle = el('button', 'rail-gh-toggle', t(RAIL_GROUP_LABELS[key] || key));
+    const toggle = el('button', 'rail-gh-toggle');
     toggle.type = 'button';
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    toggle.onclick = () => { railGroupClosed.set(key, open); renderRail(); };
+    if (project) {
+      toggle.title = project.path || project.name;
+      toggle.append(icon('caret', 12), icon('folder', 15), el('span', 'rail-project-name', project.name));
+      if (project.pinned) toggle.appendChild(icon('pin', 12));
+      toggle.disabled = searching;
+      toggle.onclick = () => {
+        setProjectCollapsed(key, open);
+        renderRail();
+      };
+    } else {
+      toggle.textContent = t(RAIL_GROUP_LABELS[key] || key);
+      toggle.onclick = () => { railGroupClosed.set(key, open); renderRail(); };
+    }
     head.appendChild(toggle);
-    const n = el('span', 'rail-gh-n num', String(count));
-    // 组头计数只有两档颜色（§2.3「等你金色、在跑青花蓝」），其余安静 —— 样式层读这个属性。
-    if (key === 'needs_you' || key === 'running') n.dataset.tone = key;
-    head.appendChild(n);
+    if (!project) {
+      const n = el('span', 'rail-gh-n num', String(count));
+      if (key === 'needs_you' || key === 'running') n.dataset.tone = key;
+      head.appendChild(n);
+    }
+    if (project && !searching) {
+      if (project.path) {
+        const menu = el('button', 'icon-btn rail-project-menu');
+        menu.type = 'button';
+      menu.title = t('workspace.actions', { name: project.name });
+        menu.setAttribute('aria-label', menu.title);
+        menu.setAttribute('aria-haspopup', 'menu');
+        menu.setAttribute('aria-expanded', 'false');
+        menu.appendChild(icon('more', 15));
+        menu.onclick = () => showProjectMenu(project, menu, flushDeferredRailRender);
+        head.appendChild(menu);
+      }
+      const add = el('button', 'icon-btn rail-project-new');
+      add.type = 'button';
+      add.title = t('workspace.newChat', { workspace: project.name });
+      add.setAttribute('aria-label', add.title);
+      add.appendChild(icon('plus', 14));
+      add.onclick = () => {
+        setProjectCollapsed(key, false);
+        void newProjectThread(project.path || state?.workspaceCatalog?.defaultCwd);
+      };
+      head.appendChild(add);
+    }
     return head;
   }
   // 含等你／在跑的任务默认展开（§2.3）；用户显式点过就以他点的为准。
@@ -679,12 +734,46 @@ export function createStewardBoard({
     for (const item of results || []) if (item && item.id && item.snippet) snippets.set(String(item.id), String(item.snippet));
     return { query, ids: hit, snippets };
   }
-  function railRowMatches(row, filter) {
+  function railRowMatches(row, filter, projectName) {
     if (!filter) return true;
     if (filter.ids && filter.ids.has(String(row.sessionId || ''))) return true;
-    const hay = [row.displayTitle, row.title, row.missionTitle, row.cwd]
+    const hay = [row.displayTitle, row.title, row.missionTitle, row.cwd, projectName]
       .map(value => String(value || '').toLowerCase());
     return hay.some(value => value.includes(filter.query));
+  }
+
+  function projectFolders() {
+    const defaultProject = { path: '', name: t('archive.default') };
+    const registered = new Map();
+    for (const row of listedWorkspaces(state)) {
+      const workspace = { ...row, name: workspaceLabel(row) };
+      for (const path of workspacePaths(row)) registered.set(path, workspace);
+    }
+    return cwd => registered.get(workspaceKey(cwd)) || defaultProject;
+  }
+
+  function projectBuckets(groups, filter, folder) {
+    const buckets = new Map();
+    const bucketFor = project => {
+      const key = 'project:' + project.path;
+      if (!buckets.has(key)) buckets.set(key, { ...project, list: [] });
+      return buckets.get(key);
+    };
+    for (const group of groups) {
+      const row = group.rows[0];
+      const meta = railSessionMetadata.get(String(row.sessionId));
+      const cwd = meta && String(meta.updatedAt || '') >= String(row.updatedAt || '') ? (meta.cwd ?? row.cwd) : row.cwd;
+      const project = folder(cwd);
+      if (railRowMatches(row, filter, project.name)) bucketFor(project).list.push(group);
+    }
+    if (!filter) {
+      bucketFor(folder(''));
+      for (const workspace of listedWorkspaces(state)) bucketFor(folder(workspace.path));
+    }
+    return [...buckets].sort(([, a], [, b]) => Number(Boolean(a.path)) - Number(Boolean(b.path))
+      || Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))
+      || String(b.list[0]?.updatedAt || '').localeCompare(String(a.list[0]?.updatedAt || ''))
+      || a.path.localeCompare(b.path));
   }
   // 搜索命中、但不在已取到的那一页里的会话:按 id 补取它们的行。同一组 id 只取一次;查询一变旧结果作废。
   let searchExtraRows = [];
@@ -995,7 +1084,8 @@ export function createStewardBoard({
 
 
     // 121 走查1-②：整行可点（线程行→打开它，§2.3 点击语义第一／第三条）。命中真控件时让位。
-    bindRowClick(item, () => openRow(sessionId));
+    const openConversation = () => row.factsUnknown ? openInWorkbenchRow(sessionId) : openRow(sessionId);
+    bindRowClick(item, openConversation);
 
     const head = el('div', 'steward-board-thread-head');
     head.appendChild(threadDot());
@@ -1008,8 +1098,15 @@ export function createStewardBoard({
     head.title = title.textContent;   // ≤980 图标栏只剩一颗色点、标题收起：悬停色点说得出是哪一条（走查 #18）
     // §2.3 点击语义：单线程任务行／线程行 → 打开它。管家视角＝换焦点（右栏那一份抽屉），
     // 工作台视角＝openSession（中栏那条对话）。两视角同一份 DOM、两种打开法，见 openRow。
-    title.onclick = () => openRow(sessionId);
+    title.onclick = openConversation;
     head.appendChild(title);
+    if (sessionForRow(row).pinned) {
+      const pin = el('span', 'rail-thread-pin');
+      pin.title = t('archive.pinned');
+      pin.setAttribute('aria-label', pin.title);
+      pin.appendChild(icon('pin', 12));
+      head.appendChild(pin);
+    }
     // 117r-D5：「速查」是这条线程【是什么】(kind)，不是它【在干什么】(state)。修前它霸占着状态位，
     // 于是一条速查线程无论在跑、在等你还是三小时前就跑完了都只会说「速查中」。判据搬回 kind 之后
     // 这个身份不能就此消失——它是有用的信息(管家自己开的临时线程，不是一件正经交办)，所以在行上
@@ -1369,15 +1466,16 @@ export function createStewardBoard({
     }
     while (cur) { const next = cur.nextSibling; parent.removeChild(cur); cur = next; }
   }
-  function railSection(key, count, open) {
+  function railSection(key, count, open, project, searching) {
     let entry = railSections.get(key);
     if (!entry) {
       entry = { section: el('section', 'rail-group'), head: null, headSig: '', tasks: el('ul', 'rail-tasks') };
       entry.section.dataset.group = key;
+      if (project) entry.section.classList.add('rail-project');
     }
     if (entry.section.classList.contains('is-collapsed') === open) entry.section.classList.toggle('is-collapsed', !open);
-    const headSig = `${count}|${open ? 1 : 0}`;
-    if (headSig !== entry.headSig) { entry.head = railGroupHead(key, count, open); entry.headSig = headSig; }
+    const headSig = JSON.stringify(project ? [open, searching, project.name, project.pinned] : [count, open]);
+    if (headSig !== entry.headSig) { entry.head = railGroupHead(key, count, open, project, searching); entry.headSig = headSig; }
     reconcileRailChildren(entry.section, [entry.head, entry.tasks]);
     return entry;
   }
@@ -1435,28 +1533,32 @@ export function createStewardBoard({
     railRenderDeferred = false;
     const host = byId('railList');
     if (!host) return 0;
+    const board = byId('appFrame')?.classList.contains('rail-board');
+    if (!board && state?.workspaceCatalog === null) return 0;
     railRenderedSelected = railSelectedId();
     const focusSnap = railFocusSnapshot(host);
     const filter = railFilter();
     loadSearchExtras(filter);
-    const board = byId('appFrame')?.classList.contains('rail-board');
     const missions = groupRows({ withSearchExtras: Boolean(filter) });
     const groups = board ? missions.filter(group => group.rows.some(row => railRowMatches(row, filter)))
-      : missions.flatMap(group => group.rows.filter(row => railRowMatches(row, filter)).map(row =>
+      : missions.flatMap(group => group.rows.map(row =>
         ({ ...group, rows: [row], updatedAt: row.updatedAt })));
     if (!board) {
-      // A pinned conversation can be older than the activity index's recent window.
-      const listed = new Set(groups.map(group => group.rows[0].sessionId));
+      // The session index includes older chats outside the activity projection.
+      const listed = new Set(missions.flatMap(group => group.rows.map(row => row.sessionId)));
       for (const meta of railSessionMetadata.values()) {
-        if (!meta.pinned || listed.has(meta.id) || removalOf()?.done.has(meta.id)) continue;
+        if (listed.has(meta.id) || removalOf()?.done.has(meta.id)) continue;
         const row = { ...meta, sessionId: meta.id, factsUnknown: true };
-        if (railRowMatches(row, filter)) groups.push({ missionId: meta.id, rows: [row], updatedAt: meta.updatedAt });
+        groups.push({ missionId: meta.missionId || meta.id, rows: [row], updatedAt: meta.updatedAt });
       }
+      groups.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
     }
+    const projects = board ? [] : projectBuckets(groups, filter, projectFolders());
+    const total = board ? groups.length : projects.reduce((sum, [, project]) => sum + project.list.length, 0);
     const railCount = byId('railCount');
-    const countText = groups.length ? String(groups.length) : '';
+    const countText = total ? String(total) : '';
     if (railCount && railCount.textContent !== countText) railCount.textContent = countText;
-    if (!groups.length) {
+    if (!total && !projects.length) {
       clear(host);
       railUnits = new Map();
       railSections = new Map();
@@ -1473,29 +1575,45 @@ export function createStewardBoard({
     const stamp = railLocaleStamp();
     if (stamp !== railStamp) { railStamp = stamp; railUnits = new Map(); railSections = new Map(); }
     const selected = railSelectedId();
-    const keys = board ? RAIL_GROUP_KEYS : ['pinned', 'recent'];
-    const buckets = new Map(keys.map(key => [key, []]));
-    const now = new Date();
-    for (const group of groups) {
-      const pinned = group.rows.some(row => railSessionMetadata.get(String(row.sessionId))?.pinned ?? row.pinned);
-      const key = board ? railGroupFor(group.aggregateState, group.updatedAt, now, group.rows.some(threadLastTurnFailed), group.rows.length > 0 && group.rows.every(threadIsBlank))
-        : pinned ? 'pinned' : 'recent';
-      buckets.get(key).push(group);
+    const buckets = new Map(RAIL_GROUP_KEYS.map(key => [key, []]));
+    if (board) {
+      const now = new Date();
+      for (const group of groups) {
+        const key = railGroupFor(group.aggregateState, group.updatedAt, now, group.rows.some(threadLastTurnFailed), group.rows.length > 0 && group.rows.every(threadIsBlank));
+        buckets.get(key).push(group);
+      }
     }
     const units = new Map();
     const sections = new Map();
     let printed = 0;
-    for (const key of keys) {
-      const list = buckets.get(key);
-      if (!list.length) continue;
-      list.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
-      const entry = railSection(key, list.length, railGroupOpen(key));
+    const pinned = group => Boolean(railSessionMetadata.get(String(group.rows[0].sessionId))?.pinned ?? group.rows[0].pinned);
+    const entries = board ? [...buckets].filter(([, list]) => list.length).map(([key, list]) => [key, { list }]) : projects;
+    for (const [key, bucket] of entries) {
+      const { list } = bucket;
+      const project = board ? null : bucket;
+      const open = project ? Boolean(filter) || !collapsedProjects.has(key) : railGroupOpen(key);
+      if (board) list.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+      else list.sort((a, b) => Number(pinned(b)) - Number(pinned(a)));
+      const limit = project && !filter ? projectPageSizes.get(key) || PROJECT_PAGE_SIZE : list.length;
+      const entry = railSection(key, list.length, open, project, Boolean(filter));
       const wanted = [];
-      for (const group of list) {
+      for (const [index, group] of list.entries()) {
+        if (project && (!open || (index >= limit && !pinned(group) && group.rows[0].sessionId !== selected))) continue;
         const [unitKey, unit] = railUnit(group, selected, filter);
         units.set(unitKey, unit);
         wanted.push(...unit.nodes);
         printed += 1;
+      }
+      if (project && open) {
+        const hidden = list.length - wanted.length;
+        if (hidden > 0) {
+          const more = entry.more || (entry.more = el('li', 'rail-project-more'));
+          if (!more.firstChild) more.appendChild(boardButton('archive.showOlder', () => {
+            projectPageSizes.set(key, (projectPageSizes.get(key) || PROJECT_PAGE_SIZE) + PROJECT_PAGE_SIZE);
+            renderRail();
+          }));
+          wanted.push(more);
+        }
       }
       reconcileRailChildren(entry.tasks, wanted);
       sections.set(key, entry);

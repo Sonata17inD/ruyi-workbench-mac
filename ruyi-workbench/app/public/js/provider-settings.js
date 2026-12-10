@@ -8,7 +8,7 @@ import { bindModelSelect, providerModels, agentModels, publishProviderModels, pu
 import { fillProviderSelect } from './model-catalog.js';   // W6：「模型分配」每一行服务商下拉的唯一选项构建器
 
 import { api, apiErrorInfo } from './net.js';   // 107-S2：掩码闸的拒绝要按【码】分支，不按中文（否则又是一句「请求失败。」）
-import { $, el, escapeHtml, autoGrow, setStatus, setStatusDetail, toast, chatProviders, presetDisplayLabel, stripWrappingQuotes, looksAbsolutePath } from './util.js';
+import { $, el, escapeHtml, autoGrow, setStatus, setStatusDetail, toast, chatProviders, presetDisplayLabel, workspaceLabel } from './util.js';
 import { canonicalJson, rebaseProvidersDraft } from './util.js';   // W6：服务商草稿的三方合并（修「草稿过期会回滚」）
 import { getLocale, setLocale, t, tCount } from './i18n.js';
 // 118b: 体检项 id -> 人话(label/hint/next/severity)的唯一映射表,以及「怎么办」的落点定义。
@@ -99,6 +99,7 @@ export function createProviderSettingsDomain({
   updateAgentTeamButton = () => {},
   applyTheme = () => {},
   renderWorkspacePicker = () => {},
+  setWorkspacePermission = async () => {},
   fetchCapabilities = async () => null,
   updateSkillBadge = () => {},
   buildEmptyState = () => null,
@@ -172,9 +173,14 @@ let configWriteSeq = 0;
 let configWritesInFlight = 0;
 async function refreshStatus() {
   const seqAtRequest = configWriteSeq;
+  const workspaceRevision = state.workspaceRevision;
   const fresh = await api('/api/status');
   const writeRaced = configWriteSeq !== seqAtRequest || configWritesInFlight > 0;
   if (writeRaced && state.config && fresh) fresh.config = state.config;
+  else if (workspaceRevision !== state.workspaceRevision) {
+    const { workspaces, defaultWorkspace, recentWorkspaces, stewardManagedWorkspaces } = state.config;
+    Object.assign(fresh.config, { workspaces, defaultWorkspace, recentWorkspaces, stewardManagedWorkspaces });
+  }
   state.status = fresh;
   state.config = state.status.config || {};
   renderPrivacyIndicators();
@@ -752,9 +758,14 @@ function keepModelCaps(next, previous) {
   return out;
 }
 async function saveConfigPartial(patch) {
+  const workspaceRevision = state.workspaceRevision;
   configWritesInFlight += 1;
   try {
     const res = await api('/api/config', { method: 'POST', body: JSON.stringify(patch) });
+    if (workspaceRevision !== state.workspaceRevision) {
+      const { workspaces, defaultWorkspace, recentWorkspaces, stewardManagedWorkspaces } = state.config;
+      Object.assign(res.config, { workspaces, defaultWorkspace, recentWorkspaces, stewardManagedWorkspaces });
+    }
     state.config = res.config;
     configWriteSeq += 1;   // W6：在飞的 refreshStatus 回来时认得出「我那份 config 已经过期」（见 refreshStatus 头注）
     for (const provider of state.config.providers || []) provider.models = providerModels(provider);
@@ -914,7 +925,6 @@ function fillSettings() {
   wireProvidersDraftUi();
   wireSubagentAssignRow();
   updateAgentTeamButton();
-  $('workspaceInput').value = c.defaultWorkspace || '';
   renderWorkspacePerms(); // v2.7 workspace permissions
   { const el0 = $('cfgLocale'); if (el0) el0.value = ['auto', 'zh-CN', 'en-US'].includes(c.locale) ? c.locale : 'auto'; }
   { const el0 = $('cfgOutputStyle'); if (el0) el0.value = (c.outputStyle === 'concise' ? 'concise' : 'detailed'); } // v0.9-S1
@@ -1652,119 +1662,41 @@ function updateSearchBackendVisibility() {
   }
   if (keyRow) keyRow.classList.toggle('hidden', !showKey);
 }
-/* ---------------- v2.7 workspace permissions ---------------- */
-let _wsPermsWired = false;
-function wireWorkspacePerms() {
-  if (_wsPermsWired) return; _wsPermsWired = true;
-  const addBtn = $('workspaceAddBtn');
-  const addInput = $('workspaceAddInput');
-  if (addBtn) addBtn.addEventListener('click', () => addWorkspace());
-  if (addInput) addInput.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); addWorkspace(); } });
-  const outside = $('cfgAllowOutsideWorkspace');
-  if (outside) outside.addEventListener('change', () => { if (state.config) state.config.allowOutsideWorkspace = outside.checked; });
-}
-function syncPrimaryInput() {
-  const ws = Array.isArray(state.config.workspaces) ? state.config.workspaces : [];
-  const wi = $('workspaceInput');
-  // 清单删空时主工作区框也要跟着清：修前只在「还有行」时同步，删掉唯一一行后框里还留着旧路径，
-  // workspacePatch 又把它当主工作区塞回清单 —— 这一行怎么删都删不掉。
-  if (wi && wi !== document.activeElement) wi.value = ws.length ? (ws[0].path || '') : '';
-}
+/* ---------------- Workspace permissions ---------------- */
 function renderWorkspacePerms() {
-  wireWorkspacePerms();
-  const list = $('workspacePermList'); if (!list) return;
-  const ws = Array.isArray(state.config.workspaces) ? state.config.workspaces : [];
-  list.innerHTML = '';
-  if (!ws.length) { list.append(el('p', 'muted', t('settings.workspacePerm.empty'))); }
-  ws.forEach((w, i) => {
+  const list = $('workspacePermList');
+  if (!list) return;
+  $('workspaceInput').value = state.config.defaultWorkspace || '';
+  const workspaces = state.config.workspaces || [];
+  list.replaceChildren();
+  if (!workspaces.length) list.append(el('p', 'muted', t('settings.workspacePerm.empty')));
+  for (const workspace of workspaces) {
     const row = el('div', 'ws-perm-row');
-    row.append(el('span', 'ws-perm-idx', String(i + 1)));
-    const pathEl = el('span', 'ws-perm-path', String(w.path || ''));
-    pathEl.title = String(w.path || '');
-    row.append(pathEl);
-    for (const k of ['read', 'write', 'execute']) {
-      const lab = el('label', 'check ws-perm-check');
-      const cb = el('input'); cb.type = 'checkbox'; cb.checked = w[k] !== false;
-      cb.addEventListener('change', () => { const cur = state.config.workspaces[i]; if (cur) cur[k] = cb.checked; void saveWorkspaces(); });
-      lab.append(cb, el('span', '', t('settings.workspacePerm.' + k)));
-      row.append(lab);
+    const detail = el('div', 'ws-perm-workspace');
+    detail.append(el('strong', '', workspaceLabel(workspace)), el('span', 'ws-perm-path', workspace.path));
+    if (workspace.sessionOnly) detail.append(el('span', 'muted', t('workspace.sessionAccess')));
+    row.append(detail);
+    for (const key of ['read', 'write', 'execute']) {
+      const label = el('label', 'check ws-perm-check');
+      const input = el('input');
+      input.type = 'checkbox';
+      input.checked = workspace[key] !== false;
+      input.onchange = async () => {
+        input.disabled = true;
+        try { await setWorkspacePermission(workspace.path, key, input.checked); }
+        catch (error) {
+          input.checked = workspace[key] !== false;
+          toast(apiErrText(error), 'err');
+        } finally { input.disabled = false; }
+      };
+      label.append(input, el('span', '', t('settings.workspacePerm.' + key)));
+      row.append(label);
     }
-    const up = el('button', 'icon-btn ws-perm-btn', '↑'); up.type = 'button'; up.title = t('settings.workspacePerm.up'); up.disabled = i === 0;
-    up.addEventListener('click', () => moveWorkspace(i, i - 1));
-    const down = el('button', 'icon-btn ws-perm-btn', '↓'); down.type = 'button'; down.title = t('settings.workspacePerm.down'); down.disabled = i === ws.length - 1;
-    down.addEventListener('click', () => moveWorkspace(i, i + 1));
-    const rm = el('button', 'icon-btn ws-perm-btn ws-perm-rm', '×'); rm.type = 'button'; rm.title = t('settings.workspacePerm.remove');
-    rm.addEventListener('click', () => { state.config.workspaces.splice(i, 1); syncPrimaryInput(); renderWorkspacePerms(); void saveWorkspaces(); });
-    row.append(up, down, rm);
     list.append(row);
-  });
-  const outside = $('cfgAllowOutsideWorkspace'); if (outside) outside.checked = state.config.allowOutsideWorkspace === true;
-}
-// W6：工作区清单的每一个动作（勾选、挪位、删、加）改完就存。修前它们只改内存里的 state.config.workspaces、等页脚「保存」，
-// 期间顶部工作区选择器若也改了清单，页脚一存就把它盖回去（同键两路写）。补丁构造原样搬自修前的页脚保存。
-// 走查 W1-6：设置页的「默认工作文件夹」手填口原来不校验绝对路径（顶栏那条有 looksAbsolutePath ＋ workspace.pathAbsoluteRequired）：
-// 敲个 abc 就存成相对路径的工作区。同一判据：不通过 → toast，输入框回填落盘值，这一格按落盘值走（同一次补丁里别的改动照存）。
-// 单拎成一个函数而不是塞进 workspacePatch：后者被 unit/frontend-failure-paths 单独切出来在最小上下文里跑，它只该管「构造补丁」。
-function sanitizePrimaryWorkspaceInput() {
-  const node = $('workspaceInput');
-  if (!node) return;
-  const value = stripWrappingQuotes(node.value);
-  if (value && !looksAbsolutePath(value)) {
-    toast(t('workspace.pathAbsoluteRequired'), 'err');
-    node.value = String((state.config && state.config.defaultWorkspace) || '');
-  } else if (value !== node.value) node.value = value;
-}
-function workspacePatch() {
-  // v2.7: sync the primary workspace input into the workspace list (the input edits the highest-priority path).
-  const primaryPath = $('workspaceInput') ? $('workspaceInput').value.trim() : '';
-  const ws = Array.isArray(state.config.workspaces) ? state.config.workspaces.map(w => ({ path: String(w.path || ''), read: w.read !== false, write: w.write !== false, execute: w.execute !== false })) : [];
-  if (primaryPath) {
-    const idx = ws.findIndex(w => w.path.toLowerCase() === primaryPath.toLowerCase());
-    if (idx === 0) ws[0].path = primaryPath;
-    else if (idx > 0) { const [x] = ws.splice(idx, 1); ws.unshift(x); }
-    else ws.unshift({ path: primaryPath, read: true, write: true, execute: true });
   }
-  state.config.workspaces = ws;
-  return {
-    defaultWorkspace: primaryPath,
-    workspaces: ws.map(w => ({ path: w.path, read: w.read !== false, write: w.write !== false, execute: w.execute !== false })),
-    allowOutsideWorkspace: $('cfgAllowOutsideWorkspace') ? $('cfgAllowOutsideWorkspace').checked : (state.config.allowOutsideWorkspace === true),
-  };
+  $('cfgAllowOutsideWorkspace').checked = state.config.allowOutsideWorkspace === true;
 }
-async function saveWorkspaces() {
-  sanitizePrimaryWorkspaceInput();
-  const saved = await saveConfigPartial(workspacePatch());
-  renderWorkspacePerms();
-  try { renderWorkspacePicker(); } catch (error) { console.warn('[settings] renderWorkspacePicker failed', error); }
-  return saved;
-}
-function moveWorkspace(from, to) {
-  const ws = state.config.workspaces; if (!Array.isArray(ws) || to < 0 || to >= ws.length) return;
-  const [x] = ws.splice(from, 1); ws.splice(to, 0, x);
-  if (from === 0 || to === 0) syncPrimaryInput();
-  renderWorkspacePerms();
-  void saveWorkspaces();
-}
-async function addWorkspace() {
-  const input = $('workspaceAddInput');
-  let dir = input ? String(input.value).trim() : '';
-  if (!dir) {
-    const pickBody = JSON.stringify({ title: t('workspace.chooseTitle'), initialDir: (state.config && state.config.defaultWorkspace) || '' });
-    try { const r = await api('/api/pick-folder', { method: 'POST', body: pickBody }); if (r && r.ok && r.path) dir = r.path; } catch { /* ignore */ }
-  }
-  if (!dir) { toast(t('settings.workspacePerm.pathRequired'), 'err'); return; }
-  // 走查 W1-6：手填的路径与顶栏同一判据（原生选择器给的一定是绝对路径，不受影响）；不通过就 toast，输入框原样留着让用户改。
-  dir = stripWrappingQuotes(dir);
-  if (!looksAbsolutePath(dir)) { toast(t('workspace.pathAbsoluteRequired'), 'err'); if (input) input.focus(); return; }
-  if (!Array.isArray(state.config.workspaces)) state.config.workspaces = [];
-  if (!state.config.workspaces.some(w => String(w.path).toLowerCase() === dir.toLowerCase())) {
-    state.config.workspaces.push({ path: dir, read: true, write: true, execute: true });
-  }
-  if (input) input.value = '';
-  syncPrimaryInput();
-  renderWorkspacePerms();
-  void saveWorkspaces();
-}
+
 // W6：修前的页脚「保存」一次提交约 45 个键 —— 整份表单快照。任何别处（线程头的思考强度、齿轮菜单的界面切换、向导的语言、
 // 工作区选择器）在弹窗开着期间改过的同一个键，都会被这份快照写回去；而页签之间切换（体检页会 refreshStatus）又会把
 // 还没保存的输入冲掉。现在除服务商卡片外，每个控件（或必须一起写的一组）一条补丁构造器，改了（change）就存。
@@ -1798,7 +1730,7 @@ const INSTANT_SETTINGS = Object.freeze([
   // ── 基础 ──
   { ids: ['cfgLocale'], patch: async () => ({ locale: await setLocale($('cfgLocale').value || 'auto') }), after: () => fillSettings() },
   { ids: ['cfgOutputStyle'], patch: () => ({ outputStyle: $('cfgOutputStyle').value === 'concise' ? 'concise' : 'detailed' }) },
-  { ids: ['workspaceInput', 'cfgAllowOutsideWorkspace'], patch: () => { sanitizePrimaryWorkspaceInput(); return workspacePatch(); }, after: () => { renderWorkspacePerms(); renderWorkspacePicker(); } },
+  { ids: ['cfgAllowOutsideWorkspace'], patch: () => ({ allowOutsideWorkspace: $('cfgAllowOutsideWorkspace').checked }) },
   { ids: ['cfgKillDisc'], patch: () => ({ killOnDisconnect: $('cfgKillDisc').checked }) },
   { ids: ['cfgKillPort'], patch: () => ({ killPortOnStart: $('cfgKillPort').checked }) },
   // ── 权限与安全（全局默认权限的写口在 steward-settings.js：切「全自动」要就地二次确认）──
@@ -2729,7 +2661,23 @@ function exportSession(fmt) {
     content = JSON.stringify(s, null, 2); mime = 'application/json'; ext = 'json';
   } else if (fmt === 'html') {
     const rows = (s.messages || []).map(m => `<div class="m ${escapeHtml(m.role)}"><b>${escapeHtml(m.role)}</b><pre>${escapeHtml(m.content || '')}</pre></div>`).join('\n');
-    content = `<!doctype html><meta charset="utf-8"><title>${escapeHtml(s.title || '')}</title><style>body{font-family:sans-serif;max-width:820px;margin:2rem auto}pre{white-space:pre-wrap;background:#f4f4f4;padding:8px;border-radius:6px}.m{margin:1rem 0}</style><h1>${escapeHtml(s.title || '')}</h1>${rows}`;
+    const root = document.documentElement;
+    const theme = root.dataset.theme === 'dark' ? 'dark' : 'light';
+    const style = getComputedStyle(root);
+    const tokens = ['--bg', '--ink', '--ink-2', '--code-bg', '--line', '--font', '--mono', '--radius-sm'];
+    const declarations = tokens.map(name => `${name}:${style.getPropertyValue(name).trim().replaceAll('<', '')};`).join('');
+    content = `<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(s.title || '')}</title>
+<style>
+:root { color-scheme: ${theme}; ${declarations} }
+body { max-width: 820px; margin: 2rem auto; padding: 0 1rem; background: var(--bg); color: var(--ink); font: 1rem/1.6 var(--font); overflow-wrap: anywhere; }
+.m { margin: 1.25rem 0; color: var(--ink-2); }
+pre { white-space: pre-wrap; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--code-bg); color: var(--ink); font: .9rem/1.6 var(--mono); }
+</style>
+<h1>${escapeHtml(s.title || '')}</h1>
+${rows}`;
     mime = 'text/html'; ext = 'html';
   } else {
     content = `# ${s.title || 'Session'}\n\n` + (s.messages || []).map(m => `## ${m.role}\n\n${m.content || ''}`).join('\n\n'); mime = 'text/markdown'; ext = 'md';
@@ -2800,6 +2748,7 @@ function insertTemplate(text) { const ta = $('promptInput'); ta.value = text; au
     refreshStatus,
     renderProviders,
     renderStatusLine,
+    renderWorkspacePerms,
     saveConfigPartial,
     saveSettings,
     saveTemplates,   // 设置页「技能与模板」改名/删除模板写回 wcw.templates 走这一个口

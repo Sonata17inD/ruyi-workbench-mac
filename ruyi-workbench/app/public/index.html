@@ -43,8 +43,6 @@
     <link rel="stylesheet" href="/css/views/background-tray.css" />
     <link rel="stylesheet" href="/css/views/migration.css" />
     <link rel="stylesheet" href="/css/views/archive-workbench.css" />
-    <link id="hljs-dark" rel="stylesheet" href="/vendor/github-dark.min.css" />
-    <link id="hljs-light" rel="stylesheet" href="/vendor/github.min.css" disabled />
     <script>
       // Pre-paint theme to avoid a flash of the wrong theme.
       // 第50波:三态(light/dark/system)—— system 档预绘即按 prefers-color-scheme 解析,防闪。
@@ -101,7 +99,7 @@
           </div>
         </div>
         <div class="tb-mid">
-          <button id="workspacePicker" class="workspace-picker" title="工作文件夹" aria-label="选择工作文件夹" data-i18n-attr="aria-label:workspace.select">
+          <button id="workspacePicker" class="workspace-picker" title="工作区" aria-label="切换工作区" data-i18n-attr="aria-label:workspace.select" disabled>
             <span class="wp-icon" aria-hidden="true" data-icon="folder" data-icon-size="15"></span>
             <span class="wp-name">工作台</span>
           </button>
@@ -217,6 +215,9 @@
       <aside class="sidebar task-rail" id="sidebar" data-testid="sidebar">
         <div class="classic-sidebar-primary-actions">
           <button id="newSessionBtn" class="primary full btn-ic" data-icon="plus" data-testid="newSessionBtn"><span id="newSessionBtnLabel" data-i18n="rail.newThread">新对话</span></button>
+          <button type="button" id="railAddProject" class="primary full btn-ic" data-icon="plus" data-i18n-attr="aria-label:workspace.create">
+            <span data-i18n="workspace.create">新建工作区</span>
+          </button>
         </div>
         <div class="rail-head">
           <h2 class="rail-title"><span data-i18n="rail.title">任务</span><span id="railCount" class="rail-count num"></span></h2>
@@ -944,19 +945,15 @@
             <summary><span data-i18n="settings.fold.workspace">工作区</span></summary>
             <div class="field-block">
               <label for="workspaceInput" data-i18n="settings.defaultWorkspace">默认工作文件夹</label>
-              <input id="workspaceInput" type="text" placeholder="C:\path\to\project" />
+              <input id="workspaceInput" type="text" readonly />
             </div>
             <div class="field-block">
               <label data-i18n="settings.workspacePerm.title">工作区权限</label>
-              <div class="workspace-perm-add">
-                <input id="workspaceAddInput" type="text" placeholder="C:\path\to\another\project" />
-                <button type="button" id="workspaceAddBtn" class="btn btn-sm" data-i18n="settings.workspacePerm.add">添加工作区</button>
-              </div>
               <div id="workspacePermList" class="workspace-perm-list"></div>
               <div class="workspace-perm-actions">
                 <label class="check"><input type="checkbox" id="cfgAllowOutsideWorkspace" /> <span data-i18n="settings.workspacePerm.allowOutside">允许工作区外读写</span></label>
               </div>
-              <p class="field-help muted" data-i18n="settings.workspacePerm.hint">工作区按优先级排序（首项为默认工作区）；每个工作区可单独开关读/写/执行权限。</p>
+              <p class="field-help muted" data-i18n="settings.workspacePerm.hint">在侧栏管理工作区。这里可以设置各工作区的读、写和执行权限。</p>
             </div>
             </details>
             <details class="settings-fold" id="settingsFoldReminders" open>

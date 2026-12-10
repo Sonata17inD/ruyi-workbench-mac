@@ -18,11 +18,11 @@ Open Ruyi or Ruyi Slim from Applications. The top bar has a **Steward | Workbenc
 
 ### Complete first-run setup
 
-A new install opens in the **steward view**. Choose **Start the guide** in the welcome content, or use the model-setup prompt when no model is ready. The wizard follows **Language → Engine → Provider → Steward model → Workspace → Safety → Done**; complete the steps needed for your engine.
+A new install opens in the **Workbench view**. Choose **Start the guide** in the welcome content, or use the model-setup prompt when no model is ready. The wizard follows **Language → Engine → Provider → Steward model → Workspace → Safety → Done**; complete the steps needed for your engine.
 
 1. **Connect a model.** Local Ollama and LM Studio need no key. A cloud or on-prem provider needs its address, model name and the appropriate credentials; test the connection after entering them. An installed Claude Code or Codex CLI can also be selected as the Agent CLI.
 2. **Choose a workspace and permission mode.** Select the materials for this task and decide which actions should ask you first. The workspace is not an operating-system sandbox; see section 2.
-3. **Send a task.** Finishing returns to the steward view, where you can describe the work directly. The workbench view also offers task cards in an empty conversation.
+3. **Send a task.** Describe the work in the Workbench or use a task card in an empty chat. You can also switch to the Steward to delegate.
 
 You can skip setup and reopen it from the **top-bar gear menu → Help → Reopen the setup guide**. Skipping does not mean the model is ready.
 
@@ -46,16 +46,17 @@ the local files and actions involved.
 
 ### Workspace
 
-New workbench chats use `~/Ruyi/workspace`, created automatically on first use. If you customize the Ruyi managed folder, its `workspace` subfolder becomes the default. A project you selected as the default and existing threads keep their assigned folders.
+A workspace points to a local folder. The sidebar groups chats by their working directories and shows unassigned chats under **Default**. The initial working directory is usually `~/Ruyi/workspace`. If you customize the Ruyi managed folder, Ruyi uses its `workspace` subfolder.
 
-The workspace identifies the materials and output location for a task. File-tool access also depends on permissions and settings: Ask me every step and Edit files without asking normally enforce configured workspace roots; Smart auto, Fully automatic and the outside-workspace setting allow broader access. Scripts, commands and desktop control are not isolated to that folder. **Choosing a folder does not create a sandbox**; check the permission mode and keep your own backups for important material.
+Choose **New workspace** in the sidebar to create a folder under `~/Documents/如意工作区` or to add an existing local folder. You can choose it in Finder or enter its absolute path. Use the row’s `+` to start a chat in that folder. The `…` menu lets you rename, pin, set as default, reveal in Finder, or remove the workspace. Removing it moves its chats to **Default** and keeps the local files and chat history.
+
+Use the top-bar workspace menu to switch. With a chat open, the selection changes that chat’s working directory. With no chat open, it applies to the next chat. **Set as default workspace** saves the default working directory for new chats. The **Default** sidebar group continues to hold unassigned chats.
+
+File-tool access depends on the permission mode and workspace read, write and execute settings. Commands, scripts and desktop control can reach beyond the folder. Check the current permission mode when working with important material.
 
 ### Thread
 
-A thread is one conversation about one piece of work. The left rail, titled Tasks, groups all your threads by
-state (Waiting on you / Running / Queued / Wrapped up today / Earlier); you can search threads, rename, pin and
-delete them, and **New thread** starts another (in the steward view the same button reads **Start a task**). Use
-separate threads for unrelated work to keep histories clear.
+A thread is one conversation. The sidebar supports searching, renaming, pinning and deleting threads. In the Workbench, **New chat** opens a chat immediately. In the Steward view, **Start a task** prepares the Steward to handle the request you send next.
 
 ### One workbench, two views
 
@@ -68,9 +69,7 @@ middle of the top bar (shortcut ``Ctrl+` ``):
   conversation in the middle, files and changes on the right.
 
 Both views read the **same** threads, messages, pending decisions and checkpoints. Switching moves and deletes
-nothing, and the thread rail on the left is the same list in both. A new install starts in the steward view; to
-start in the workbench instead, change **Settings → General → General → Default view on launch**. Section 4 says
-what is in each view.
+nothing, and the thread rail on the left is the same list in both. A new install starts in the Workbench. Choose the opening view under **Settings → General → Default view on launch**. Section 4 describes each view.
 
 ### Permission modes
 
@@ -147,7 +146,7 @@ top bar and the left rail are shared by both views, while the middle and the rig
 ### Top bar (shared; from the middle to the right)
 
 - **The view control, Steward | Workbench**: click to switch views, shortcut ``Ctrl+` ``. A new install starts in
-  the steward view.
+  the Workbench view.
 - **"N running · M waiting on you"**: a global status pill counting running threads and items waiting for you;
   click it and the rail scrolls to the matching group. It is hidden while there are no threads.
 - **The shield**: the default permission level for new threads; open it to pick one of the five levels (section 2).
@@ -155,15 +154,11 @@ top bar and the left rail are shared by both views, while the middle and the rig
 - **The power button, "Stop the steward"**: halts the steward's own polling and in-flight turns (threads already
   running carry on); once stopped, the same button reads "Wake the steward".
 
-### Left rail: the thread list (shared)
+### Workspaces and chats in the sidebar
 
-- The number beside the title "Tasks" is the thread count; "Search threads" searches titles and bodies.
-- **New thread** opens a thread (in the steward view the button reads **Start a task** and asks the steward to
-  start it).
-- Threads are grouped by state: **Waiting on you** (a pending permission, question, plan or proposal),
-  **Running**, **Queued**, **New**, **Stopped today**, **Wrapped up today** and **Earlier**. "Max at once" and
-  "Pause everything" control concurrency.
-- At the foot are four entries: **Scheduled tasks**, **Action log**, **What it remembers**, **Health · usage**.
+- **New workspace** is below **New chat**. Expand a workspace to see its chats or use its `+` to start a chat there.
+- Search finds chats by title, message content or workspace name. Unassigned chats appear under **Default**.
+- Manage workspaces from the row’s `…` menu. The top-bar switcher, Files panel and permission settings show the same workspaces.
 
 ### The steward view
 
@@ -189,7 +184,7 @@ in the "Waiting for you" tray at the bottom right.
 
 | Area | What is there |
 |---|---|
-| Thread header | The thread name and state, the **workspace folder** button (click it to change folder), the "hand to the steward" toggle and a way back to the steward, this thread's own **permission / model / engine** chips (affecting only this thread), the **context meter** (used / limit; click it to see usage, set the limit, or **Compact now**), and the connection status |
+| Thread header | The thread name and state, the "hand to the steward" toggle and a way back to the steward, this thread's own **permission / model / engine** chips (affecting only this thread), the **context meter** (used / limit; click it to see usage, set the limit, or **Compact now**), and the connection status |
 | Middle | **Conversation** and **Crew** (the live multi-agent canvas) tabs; under each answer: the turn record (tool calls), the turn's file changes (undoable) and the turn's usage |
 | Composer | See the next paragraph; while a turn runs you can steer it or stop it |
 | Right pane, seven tabs | Below |
@@ -265,10 +260,9 @@ In the Steward composer, select an existing task and attach materials to continu
 The Web search page (Settings → Tools & integrations) defaults to built-in search without a key. You can choose SearXNG, Bing, Brave, Tavily, Bocha, DeepSeek, or a custom endpoint and enter the address or key it requires. For DeepSeek, enter a DeepSeek API key and leave Base URL empty for the official service. Tasks and the Steward share its Search / Fetch APIs; fetched Markdown supports paging. Disabling search leaves local file tools available; it does not disable a configured remote model or other network tools.
 
 On the General page (Settings → General → General), choose Simple or Pro UI, detailed or concise response style,
-language (Follow system, Simplified Chinese, or English), and the **Default view on launch**: whether the next start
-lands in the **Steward (default)** or the **Workbench**. That is only a local interface preference: it migrates and
-rewrites no thread data, you can switch back at any time, and the top-bar control always works too. While the
-steward master switch is off, only the workbench view is available.
+language (Follow system, Simplified Chinese, or English), and the **Default view on launch**. Choose Workbench or Steward. The top-bar control switches views at any time.
+
+Under **Settings → Appearance**, choose Light, Dark or Follow system. Mermaid diagrams, syntax highlighting and previews follow the app theme. Click a diagram to enlarge it. SVG and PNG exports keep the diagram’s current colors, and HTML chat exports keep the current app colors.
 
 ### Notify me when I am needed
 
@@ -370,6 +364,8 @@ saving. Secret environment values are never returned in the inventory.
 Workbench memory stores personal practices or project conventions after a draft-and-confirm step. Project memories
 are retrieved by relevance with global memories by default; a session can pin a selection or disable memory. Active reads respect that selection, exclusions, project scope and expiry. Keep repository-wide shared rules in
 CLAUDE.md and personal habits in workbench memory.
+
+Each chat has its own conversation context. To pick up work from another chat, ask the agent to search by keyword and read the matching messages and tool summaries. The Steward also receives an overview of recent chats and can read their details on demand.
 
 Memory is reference material; the current request takes precedence. Superseded entries are marked as historical. If selection or memory changes during an ordinary provider turn, later requests discard the old summary snapshot and use active reads within the current scope or the next turn's preflight. This never saves a new memory automatically. Already sent requests and historical tool results remain intact.
 

@@ -10,10 +10,9 @@
   --radius-sm: var(--r-sm); /* 双轨合一(§1.2):别名 → --r-sm(6px,7→6 全站微变可接受) */
   --font: "Avenir Next", "PingFang SC", system-ui, sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
-  /* 如意 Ruyi 青花:default-theme fallbacks (dark 墨夜 values). Real per-theme tokens live in the
-     [data-theme] blocks below; these only matter before data-theme is set (pre-paint sets it immediately). */
-  --accent: #4a6cd9;
-  --accent-ink: #ffffff;
+  /* Startup fallback. The resolved theme colors live in color-schemes.css. */
+  --accent: #b7411b;
+  --accent-ink: #fffaf0;
   --transition: .15s ease;
   /* --- v0.7 design tokens (§3). Defined now; site-wide adoption is incremental across later slices,
      but focus-visible / reduced-motion / engine badges below rely on them today. --- */

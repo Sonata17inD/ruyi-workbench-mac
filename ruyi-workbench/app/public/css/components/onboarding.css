@@ -109,7 +109,7 @@
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 /* 叠层时把下面那层压暗一档,视觉上「手册在最上面」一眼可辨。 */
-.help-viewer-backdrop { background: rgba(0, 0, 0, .62); }
+.help-viewer-backdrop { background: var(--viewer-scrim); }
 .help-viewer-head { gap: var(--sp-2); }
 .help-viewer-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .help-viewer-langs { display: flex; gap: var(--sp-1); flex: none; }

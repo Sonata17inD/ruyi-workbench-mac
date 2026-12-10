@@ -17,8 +17,6 @@
 |---|---|---|---|---|
 | marked | 12.0.2 | MIT | https://github.com/markedjs/marked | Markdown 解析/渲染(`marked.min.js`)。Copyright (c) 2011-2024, Christopher Jeffrey 等。 |
 | highlight.js | 11.9.0 | BSD-3-Clause | https://github.com/highlightjs/highlight.js | 代码高亮(`highlight.min.js`)。(c) 2006-2023 Ivan Sagalaev 及贡献者。 |
-| highlight.js 主题 · GitHub(light) | 随 highlight.js 11.x | BSD-3-Clause | https://github.com/highlightjs/highlight.js/tree/main/src/styles | 高亮亮色主题(`github.min.css`)。取自 GitHub 语法配色,Maintainer @Hirse。 |
-| highlight.js 主题 · GitHub Dark | 随 highlight.js 11.x | BSD-3-Clause | https://github.com/highlightjs/highlight.js/tree/main/src/styles | 高亮暗色主题(`github-dark.min.css`)。取自 GitHub 语法配色,Maintainer @Hirse。 |
 | mermaid | 11.17.2 | MIT | https://github.com/mermaid-js/mermaid | 流程图/时序图等 Mermaid 渲染(`mermaid.min.js`,懒加载)。Copyright (c) 2014-2024 Knut Sveidqvist 及贡献者。 |
 
 > mermaid 说明(109a):`mermaid.min.js` 取自上游 MIT 发布物,**已提交在仓库里**

@@ -826,7 +826,7 @@ function sessionDisplayTitle(s) {
   return isUntitledTitle(s && s.title) ? t('session.new') : String(s.title).trim();
 }
 async function newSession(options = {}) {
-  const cwd = options.cwd != null ? String(options.cwd) : (state.config.defaultWorkspace || '');
+  const cwd = options.cwd != null ? String(options.cwd) : (state.workspaceSelectionPath || state.config.defaultWorkspace || '');
   const seq = ++sessionOpenSeq; sessionChoices += 1;   // 新建与打开共用选择序号，迟到的创建也不能盖过后来的选择。
   // 50-fix(标题不生成):不再把本地化占位名(新会话/New chat)当标题传给后端 —— 后端回合结束的
   // 自动命名以 'New session' 占位判定,中文占位名永不匹配导致所有会话标题卡死。传空串,
@@ -1290,6 +1290,7 @@ function reconcileMessageChildren(box, wanted) {
 function renderCurrentSession() {
   document.dispatchEvent(new Event('ruyi:session-view'));
   const session = state.currentSession;
+  if (session) state.workspaceSelectionPath = '';
   state.shownUsage = null;
   $('sessionTitle').textContent = isUntitledTitle(session?.title) ? t('session.untitled') : session.title.trim(); $('sessionTitle').title = $('sessionTitle').textContent; // 121-K8（§13.7 ⑤）：未命名线程的回落不再是 navigation.workbench「工作台」——那是视角名，印在线程标题上等于说「这条线程叫工作台」
   paintSessionMeta($('sessionMeta'), session);
