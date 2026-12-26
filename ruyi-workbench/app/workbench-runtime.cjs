@@ -1732,7 +1732,7 @@ const agentWorkflowPorts = {
     MAIL_PER_SENDER_MAX, MAIL_QUEUE_MAX, MAIL_TEXT_MAX,
   },
   replan: { proposeReplanPatch, recordNodeContinuation, validateReplanPatch },
-  resources: { normalizeAgentResources, remapAgentResources },
+  resources: { normalizeAgentResources, remapAgentResources, agentResourcesConflict },
   interventions: { registerIntervention, settleIntervention },
   hooks: { DesktopExecutionHooks, EventStreamHooks },
 };

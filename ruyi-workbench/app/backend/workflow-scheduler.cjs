@@ -26,10 +26,14 @@ function computeSchedulerStep(nodes, opts) {
   // ── 派发选择:补位到并发上限,跳过已在飞(铁律③)。第28e波:就绪的 wait_for 节点单列 toArm ——【不占并发槽】(timer 模式
   //    可能挂数小时,占槽会毒化并发池),由外壳 arm 为 waiting 态后交 poll 块轮询,绝不进 runNode/子代理(零 token)。──
   const toDispatch = [], toArm = [];
+  const reserved = [...inFlight].map(byId).filter(Boolean);
+  if (opts?.priorityId) ready.sort((a, b) => Number(b.id === opts.priorityId) - Number(a.id === opts.priorityId));
   let slots = concurrency - inFlight.size;
   for (const node of ready) {
     if (isWait(node)) { toArm.push(node.id); continue; }   // wait 节点:单列武装,不消耗 slot
     if (slots <= 0 || inFlight.has(node.id)) continue;      // 派发满位/已在飞 → 跳过(不 break,后续 wait 节点仍要武装)
+    if (opts?.conflicts && reserved.some(other => opts.conflicts(node, other))) continue;
+    reserved.push(node);
     toDispatch.push(node.id); slots--;
   }
   const allTerminal = nodes.every(term);

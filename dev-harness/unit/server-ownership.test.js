@@ -86,6 +86,32 @@ test('Mac refuses symlink and hardlink lock files without touching their targets
   }
 });
 
+test('Mac recovers a crashed service after independent cleanup of the primary record', { skip: process.platform !== 'darwin' }, async () => {
+  const canonical = await ownership.canonicalRoot(path.join(root, 'swept-owner'));
+  const endpoint = ownership.legacyEndpointFor(canonical);
+  const primary = ownership.socketRecordFor(canonical);
+  const mirror = endpoint + '.owner.json';
+  const child = require('child_process').spawnSync(process.execPath, ['-e', `
+    const { ServerOwnership } = require(process.argv[1]);
+    ServerOwnership.acquire([process.argv[2]]).then(() => process.kill(process.pid, 'SIGKILL'));
+  `, require.resolve('../../ruyi-workbench/app/backend/server-ownership.cjs'), canonical],
+  { timeout: 5000, encoding: 'utf8' });
+  assert.equal(child.signal, 'SIGKILL', child.stderr);
+  try {
+    assert.equal(fs.readFileSync(mirror, 'utf8'), fs.readFileSync(primary, 'utf8'));
+    fs.writeFileSync(primary, 'null');
+    await assert.rejects(ownership.acquire([canonical]), { code: 'DATA_ROOT_OWNER_UNKNOWN' });
+    fs.unlinkSync(primary);
+    const lease = await ownership.acquire([canonical]);
+    try {
+      assert.equal(lease.isHeld(), true);
+      assert.equal(JSON.parse(fs.readFileSync(primary)).pid, process.pid);
+    } finally { await lease.release(); }
+  } finally {
+    for (const file of [endpoint, primary, mirror]) fs.rmSync(file, { force: true });
+  }
+});
+
 test('Mac preserves unknown residual sockets and malformed ownership evidence', { skip: process.platform !== 'darwin' }, async () => {
   const cp = require('child_process');
   for (const evidence of ['missing', 'null', 'wrong-inode']) {
@@ -156,7 +182,7 @@ test('Mac ownership namespace is protected from file tools even in bypass worksp
   try {
     const dataAlias = '/System/Volumes/Data' + lock;
     assert.equal(fs.statSync(dataAlias, { bigint: true }).ino, fs.statSync(lock, { bigint: true }).ino);
-    for (const target of [lock, lock.replace('/private/tmp/', '/tmp/'), dataAlias, ownership.socketRecordFor(canonical),
+    for (const target of [ownership.legacyEndpointFor(canonical) + '.owner.json', lock, lock.replace('/private/tmp/', '/tmp/'), dataAlias, ownership.socketRecordFor(canonical),
       '/System/Volumes/Data' + ownership.socketRecordFor(canonical), alias]) {
       for (const write of [false, true]) {
         const result = await guardFileToolPath(target, ctx, { tool: write ? 'file_write' : 'file_read', write });

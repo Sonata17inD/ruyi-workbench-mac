@@ -23,6 +23,7 @@ function sensitiveDataRoots() {
 }
 function isSensitiveDataPath(p) {
   if (!p) return false;
+  if (/\/ruyi-serve-[a-f0-9]{32}\.sock\.owner\.json$/i.test(String(p))) return true;
   // Mac ownership is outside the data root so long paths and data migration cannot split its lock.
   // Reserve the full namespace (including /tmp's canonical alias) before workspace/bypass exceptions.
   if (/^\/(?:System\/Volumes\/Data\/)?(?:private\/)?tmp\/ruyi-serve-v1-\d+(?:\/|$)/i.test(String(p))) return true;
@@ -93,6 +94,7 @@ async function isSensitiveHardlinkAlias(filePath, ids) {
 function sensitiveGlobsForRg(base) {
   const globs = [];
   if (path.sep === '/') {
+    globs.push('!ruyi-serve-*.sock.owner.json');
     for (const directory of ['/private/tmp', '/tmp', '/System/Volumes/Data/private/tmp', '/System/Volumes/Data/tmp']) {
       const relative = path.relative(base, directory);
       if (!relative.startsWith('..') && !path.isAbsolute(relative)) {

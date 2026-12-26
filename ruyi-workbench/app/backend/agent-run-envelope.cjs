@@ -91,7 +91,7 @@ function createAgentRunEnvelope({
       ...(run.followup ? { followup: run.followup } : {}),
       more: '完整产出用 agent_result({runId' + (nodes.length > 1 ? ', nodeId' : '') + '}) 取',
     };
-    const receipts = (run && run.messages || []).filter(m => m.dropped || !m.deliveredAt).slice(-24).map(agentMessageReceipt);
+    const receipts = (run && run.messages || []).slice(-24).map(agentMessageReceipt);
     if (receipts.length) env.messageReceipts = receipts;
     if (run && run.background) env.background = true;
     if (run && run.error) env.error = String(run.error).slice(0, AGENT_ENVELOPE_ERROR_MAX);

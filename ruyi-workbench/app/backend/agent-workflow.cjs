@@ -1,4 +1,5 @@
 'use strict';
+const { waitForPeerReply } = require('./agent-reply-window.cjs');
 
 const { normalizeCwd } = require('./path-containment.cjs');
 const { agentRoleIsUntrusted, clampAgentRoleToParent } = require('./agent-role-policy.cjs');
@@ -69,7 +70,7 @@ function createAgentWorkflow({
     MAIL_PER_SENDER_MAX, MAIL_QUEUE_MAX, MAIL_TEXT_MAX,
   } = team;
   const { proposeReplanPatch, recordNodeContinuation, validateReplanPatch } = replan;
-  const { normalizeAgentResources, remapAgentResources } = resources;
+  const { normalizeAgentResources, remapAgentResources, agentResourcesConflict } = resources;
   const { registerIntervention, settleIntervention } = interventions;
   const { DesktopExecutionHooks, EventStreamHooks } = hooks;
 
@@ -256,7 +257,7 @@ function createAgentWorkflow({
         // hash 恒等于服务器进程启动目录,跨工作区引用不拒,fail-open)。与 wfCwd 同源(normalizeCwd)。
         cwd: normalizeCwd(parentSession.cwd, config.defaultWorkspace),
         parentEngine: parentEngine || 'openai',
-        ...(originTurnAgentCap > 0 && resolvedPoolPolicy === 'manual' ? { originTurnAgentCap } : {}),
+        ...(originTurnAgentCap > 0 && resolvedPoolPolicy !== 'off' ? { originTurnAgentCap } : {}),
         ...(followup ? { followup } : {}),
         kind: String(runKind || 'orchestrate_agents'), title: String(runTitle || ''),
         // 代理模式 v2:后台 run 与父回合 abort 解耦(调用方不传 ctrl),回合结束不杀;完成信封经后台任务账本投递一次。
@@ -505,7 +506,7 @@ function createAgentWorkflow({
     const proposeTaskImpl = (proposerId, args) => {
       try {
         if (poolPolicy === 'off') return { ok: false, error: '任务池未启用' };
-        if (runtime.closing) return { ok: false, error: '工作流正在收尾,无法再提交提案' };
+        if (runtime.closing || runtime.stopRequested || runAborted()) return { ok: false, error: '工作流正在收尾,无法再提交提案' };
         if (!Array.isArray(run.taskPool)) run.taskPool = [];
         const task = String(args && args.task || '').trim().slice(0, 4000);
         if (!task) return { ok: false, error: 'task 不能为空' };
@@ -513,6 +514,8 @@ function createAgentWorkflow({
         if (run.taskPool.length >= POOL_MAX_TOTAL) return { ok: false, error: `本次运行提案总数已达上限(${POOL_MAX_TOTAL}),已拒绝` };
         const item = {
           id: makeId('pool').replace('_', '-'), proposedBy: proposerId, task,
+          // Old proposals stored [] even when omitted. Only an explicit empty list opts into parallel work.
+          independent: Array.isArray(args.dependsOn) && args.dependsOn.length === 0,
           roleId: String(args && args.roleId || '').trim().toLowerCase().slice(0, 64),
           dependsOn: [...new Set((Array.isArray(args && args.dependsOn) ? args.dependsOn : []).map(x => String(x || '').trim().slice(0, 256)).filter(Boolean))].slice(0, 16),
           resources: (Array.isArray(args && args.resources) ? args.resources : []).map(x => String(x || '').trim().slice(0, 256)).filter(Boolean).slice(0, 32),
@@ -529,7 +532,7 @@ function createAgentWorkflow({
           const autoUsed = run.taskPool.filter(p => p !== item && p.decidedBy === 'auto' && p.status === 'materialized').length;
           if (autoUsed < cap) {
             const mat = materializePoolItem(run, item, { roleLibrary, cwd: wfCwd, config, provider }); // 第30波:传 provider 供 model 白名单/tier 校验
-            if (mat.ok) { item.status = 'materialized'; item.decidedBy = 'auto'; item.decidedAt = nowIso(); item.resultNodeId = mat.node.id; try { runtime.poolGraceArmed = true; } catch {} appendAgentRunEvent(run, { type: 'run_pool', data: { action: 'materialized', poolId: item.id, by: 'auto' } }); }
+            if (mat.ok) { item.status = 'materialized'; item.decidedBy = 'auto'; item.decidedAt = nowIso(); item.resultNodeId = mat.node.id; runtime.poolGraceArmed = true; runtime.wakeScheduler(); appendAgentRunEvent(run, { type: 'run_pool', data: { action: 'materialized', poolId: item.id, by: 'auto' } }); }
             else { item.materializeError = String(mat.error || '').slice(0, 2000); }
           }
         }
@@ -539,7 +542,7 @@ function createAgentWorkflow({
         const note = item.status === 'materialized'
           ? `已自动批准并加入工作流(节点 ${item.resultNodeId})。你无需等待,继续完成自己的任务。`
           : '已提交待审批(poolId=' + item.id + ')。你无需等待,继续完成自己的任务;审批通过后系统会作为新节点自动执行。';
-        return { ok: true, poolId: item.id, status: item.status, note };
+        return { ok: true, poolId: item.id, status: item.status, ...(item.resultNodeId ? { nodeId: item.resultNodeId } : {}), note };
       } catch (e) { return { ok: false, error: (e && e.message) || String(e) }; }
     };
     const sendToAgentImpl = (senderId, args) => {
@@ -574,8 +577,11 @@ function createAgentWorkflow({
         let q = runtime.mailQueues.get(target); if (!q) { q = []; runtime.mailQueues.set(target, q); }
         if (q.length >= MAIL_QUEUE_MAX) { entry.dropped = true; entry.dropReason = 'mailbox_full'; entry.droppedAt = nowIso(); try { throttledSaveRun(); } catch {} return { ok: true, messageId: entry.id, status: 'undeliverable', reason: 'mailbox_full', delivered: false, note: `目标邮箱已满(${MAIL_QUEUE_MAX} 条待投递),本条将被丢弃。` }; }
         q.push({ sender: senderId, text, entry });
+        runtime.nodeControls.get(target)?.signal.dispatchEvent(new Event('mail'));
         try { throttledSaveRun(); } catch {}
-        return { ok: true, messageId: entry.id, status: 'queued', delivered: false, queued: q.length, note: '已入队,目标下一次调用前投递;若目标已结束/被跳过则丢弃。' };
+        return { ok: true, messageId: entry.id, status: 'queued', delivered: false, queued: q.length, note: senderId === 'parent'
+          ? '已排队。用 wait_agents 一次收取结果及 messageReceipts，无需连续查询状态。'
+          : '已排队。对方下一轮收信，回信会自动注入。直接继续任务或给出结论，无需反复查询；首次收尾最多等待同组在跑节点回复 8 秒。' };
       } catch (e) { return { ok: false, error: (e && e.message) || String(e) }; }
     };
     runtime.sendToAgent = args => sendToAgentImpl('parent', args);
@@ -820,7 +826,13 @@ function createAgentWorkflow({
               },
               getSteer: () => drainNodeSteers(node.id),
               // 团队模式 v2 (A/B): 按本节点 id 绑定的投递闭包。propose 仅在池策略非 off 时注入(否则工具不注册);mail 恒注入。
-              closeInbox: reason => { if (!node.mailboxClosedReason) node.mailboxClosedReason = reason; dropNodeMail(node.id, node.mailboxClosedReason); },
+              waitForReply: () => waitForPeerReply(run, node, nodeCtrl.signal),
+              closeInbox: reason => {
+                if (node.mailboxClosedReason) return;
+                node.mailboxClosedReason = reason;
+                dropNodeMail(node.id, reason);
+                for (const peer of runtime.nodeControls.values()) peer.signal.dispatchEvent(new Event('peerClosed'));
+              },
               getMail: () => { const q = runtime.mailQueues.get(node.id); return q && q.length ? q.splice(0, q.length) : []; },
               teamRoster: run.nodes.map(n => n.id), poolPolicy, originTurnAgentCap: run.originTurnAgentCap,
               onToolsReady: tools => runtime.registeredAgentTools.set(node.id, tools),
@@ -1132,7 +1144,15 @@ function createAgentWorkflow({
       // path; retry nodes block only after retries are exhausted unless retryFallback says continue.
       // 第26波c: 决策交纯 reducer computeSchedulerStep(见其定义)—— 本步阻塞/跳过/派发/判环全由它算,外壳只应用。
       // B8: rejected 前序不算失败(reducer 内已处理);condition 不满足→skipped;dependsOn 全终态才判 block/skip。
+      // Avoid filling slots with contenders for the same lease. Actual acquisition remains authoritative.
+      const specs = new Map();
+      const resourcesFor = n => {
+        if (!specs.has(n)) specs.set(n, normalizeAgentResources(n.resources, wfCwd));
+        return specs.get(n);
+      };
       const step = computeSchedulerStep(nodes, {
+        priorityId: runtime.priorityId,
+        conflicts: (a, b) => a.isolationMode !== 'worktree' && b.isolationMode !== 'worktree' && resourcesFor(a).some(x => resourcesFor(b).some(y => agentResourcesConflict(x, y))),
         inFlightIds: [...inFlight.keys()], concurrency: run.concurrency,
         isTerminal: terminal, failureContinues, evalCondition: evaluateWorkflowCondition,
         isWaitNode: n => !!(n && n.wait), // 第28e波:wait_for 节点单列 toArm(不占并发槽)
@@ -1160,6 +1180,7 @@ function createAgentWorkflow({
       let dispatched = 0;
       for (const id of step.toDispatch) {
         const node = nodes.find(n => n.id === id); if (!node) continue;
+        if (runtime.priorityId === node.id) delete runtime.priorityId;
         runtime.registeredAgentTools.delete(node.id); // Each attempt must register its own actual tool set.
         delete node.mailboxClosedReason; node.status = 'running'; node.attempts += 1; node.startedAt = nowIso(); delete node.toolEvidence;
         delete node.modelStartedAt; delete node.wrapUpRequestedAt; delete node.wrapUpDeadlineAt; delete node.wrapUpForcedAt; delete node.wrapUpForcedReason;

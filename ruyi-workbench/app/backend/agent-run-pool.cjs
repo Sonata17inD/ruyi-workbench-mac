@@ -41,14 +41,14 @@ function createAgentRunPool({
   function agentRunRoster(run, includeParent = false) {
     const capabilities = agentRunCapabilities(run);
     const rows = (run.nodes || []).map(n => { const capability = capabilities.nodes.find(c => c.nodeId === n.id);
-      return { runId: run.id, group: run.id, nodeId: n.id, parent: 'parent', status: n.status, engine: n.engine || 'openai', canReceive: capability.canReceive, reason: capability.reason };
+      return { runId: run.id, group: run.id, nodeId: n.id, parent: 'parent', status: n.status, dependsOn: n.dependsOn || [], proposedBy: n.proposedBy || '', engine: n.engine || 'openai', canReceive: capability.canReceive, reason: capability.reason };
     });
     if (includeParent) {
       const runtime = activeAgentRuns.get(run.id);
       const canReceive = capabilities.live && !runtime.closing && !runtime.stopRequested && !(runtime.ctrl && runtime.ctrl.signal.aborted) && !!EventStreamHooks.notifyAgentMessage;
       rows.push({ runId: run.id, group: run.id, nodeId: 'parent', status: 'session', engine: run.parentEngine || 'openai', canReceive, reason: canReceive ? 'next_model_boundary' : capabilities.live ? 'run_closing' : 'run_not_live' });
     }
-    return { runId: run.id, status: run.status, live: capabilities.live, paused: capabilities.live && activeAgentRuns.get(run.id).paused === true, capabilities, nodes: rows };
+    return { runId: run.id, status: run.status, live: capabilities.live, concurrency: run.concurrency, priorityId: capabilities.live ? activeAgentRuns.get(run.id).priorityId : undefined, paused: capabilities.live && activeAgentRuns.get(run.id).paused === true, capabilities, nodes: rows };
   }
   function nodeDeliveryEligibility(run, nodeId, opts = {}) {
     const node = (Array.isArray(run.nodes) ? run.nodes : []).find(n => n.id === nodeId);
@@ -88,7 +88,7 @@ function createAgentRunPool({
       const ids = new Set(nodes.map(n => n.id));
       let dependsOn = Array.isArray(item.dependsOn) && item.dependsOn.length
         ? [...new Set(item.dependsOn.map(x => String(x || '').trim()).filter(Boolean))].slice(0, 16)
-        : (proposer ? [proposer.id] : []);
+        : (proposer && !item.independent ? [proposer.id] : []);
       const missing = dependsOn.filter(d => !ids.has(d));
       if (missing.length) return { ok: false, error: `依赖引用了不存在的节点: ${missing.join(', ')}` };
       if (dependsOn.includes(item.id)) return { ok: false, error: '不能依赖自身' };

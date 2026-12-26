@@ -1489,7 +1489,7 @@ const NATIVE_TOOL_SCHEMAS = [
   },
   {
     name: 'orchestrate_agents',
-    description: "Delegate isolated sub-agents: task (single), nodes (DAG), workflowId + context (template), or followup (new task referencing a terminal node). background:true returns runId immediately, survives this turn, and delivers one bounded envelope. wait_agents collects envelopes; agent_result reads full output. poolPolicy defaults off; manual proposals require approval and originating-turn budget. Reliability guidance: minSuccessfulToolCalls>=1 for evidence; nullable unknown fields; all_settled for tolerant fan-in. vote inputs need verdict/confidence; deterministic gates do not execute task text. The runtime emits workflow heartbeats, asks a node still running after 30 min to wrap up, and stops only that node if it then makes no progress or passes 60 min in total (a node that keeps producing is not cut off by the stall check; the total time limit still applies). Sub-agents cannot launch further sub-agents.",
+    description: "Delegate isolated sub-agents: task (single), nodes (DAG), workflowId + context (template), or followup (new task referencing a terminal node). background:true returns runId immediately, survives this turn, and delivers one bounded envelope. wait_agents collects envelopes; agent_result reads full output. Pool follows user settings. Additional nodes share the originating turn budget. Reliability guidance: minSuccessfulToolCalls>=1 for evidence; nullable unknown fields; all_settled for tolerant fan-in. vote inputs need verdict/confidence; deterministic gates do not execute task text. The runtime emits workflow heartbeats, asks a node still running after 30 min to wrap up, and stops only that node if it then makes no progress or passes 60 min in total (a node that keeps producing is not cut off by the stall check; the total time limit still applies). Provider nodes may propose scoped work under the configured pool policy.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -1538,7 +1538,7 @@ const NATIVE_TOOL_SCHEMAS = [
             required: ['id', 'task'],
           },
         },
-        poolPolicy: { type: 'string', enum: ['off', 'manual'], description: 'Default off. manual exposes task proposals requiring user approval and remaining originating-turn agent budget; never automatically expands.' },
+        poolPolicy: { type: 'string', enum: ['off', 'manual'], description: 'Omit to inherit user settings. off disables expansion. manual requires user approval and remaining originating-turn agent budget; never automatically expands.' },
         followup: { type: 'object', additionalProperties: false, required: ['previousRunId', 'previousNodeId', 'task'], properties: { previousRunId: { type: 'string' }, previousNodeId: { type: 'string' }, task: { type: 'string' } }, description: 'Explicit new task for a completed model node owned by this session, in the same workspace. Creates a NEW run inheriting role/engine/model/tier/resources/budget under CURRENT permissions; references bounded old output, never revives the old node. Mutually exclusive with task/nodes/workflowId.' },
         task: { type: 'string', description: 'single-agent shorthand: the concrete self-contained task. Mutually exclusive with nodes/workflowId; the runtime turns it into one node.' },
         role: { type: 'string', description: 'single-agent shorthand: Agent role id (explorer, worker, reviewer, verifier, ...).' },

@@ -1,4 +1,5 @@
 'use strict';
+const { providerQuotaExhausted } = require('./provider-http.cjs');
 
 const { createCompactionRefetchGuard, compactionRefetchRefusal, compactionRefetchWarning } = require('./compaction-refetch.cjs');
 
@@ -67,7 +68,7 @@ function createSubagentRunner({
     if (signal) { signal.addEventListener('abort', cancel, { once: true }); if (signal.aborted) cancel(); }
     try { return await decision; } finally { if (signal) signal.removeEventListener('abort', cancel); }
   }
-  async function runSubAgentCoreBody({ parentSession, provider, config, task, displayTask, agentKey, dependsOn, toolTier, maxIters, model, onEvent, subagentId, depth, ctrl, permModeOverride, resourceGroup, roleDefinition, getSteer, steerReminder, proposeTask, sendToAgent, getMail, closeInbox, teamRoster, poolPolicy, originTurnAgentCap, onToolsReady, onBudgetTripped, runId, interactivePermissions, onPermissionWait, desktopNode }, lifecycle) {
+  async function runSubAgentCoreBody({ parentSession, provider, config, task, displayTask, agentKey, dependsOn, toolTier, maxIters, model, onEvent, subagentId, depth, ctrl, permModeOverride, resourceGroup, roleDefinition, getSteer, steerReminder, proposeTask, sendToAgent, getMail, closeInbox, waitForReply, teamRoster, poolPolicy, originTurnAgentCap, onToolsReady, onBudgetTripped, runId, interactivePermissions, onPermissionWait, desktopNode }, lifecycle) {
     await DesktopExecutionHooks.guard(parentSession.id);
     const started = Date.now();
     setEstimateBucketsV1(estimateBucketsEnabled(config)); // 105e: 子代理入口刷新分桶镜像(同 runOpenAiTurn)
@@ -191,7 +192,7 @@ function createSubagentRunner({
     const rolePrompt = role && role.prompt ? `角色：${role.label || role.id}\n${role.prompt}\n\n` : '';
     const sys = appendResponseLanguagePolicy(
       '你是子任务执行体。目标:完成被交办的具体任务后,用简洁文本输出最终结论(不要反问,不要请求进一步指示)。\n\n' +
-      (sendToAgentEnabled ? `你的节点 id：${agentKey}；本次运行节点：${(teamRoster || []).join(', ')}。send_to_agent action:list 查询同组实时状态/canReceive；名单仅为快照，发送时复核。可给可接收节点或 parent 发送参考消息；消息不会复活已结束节点，也不能代替用户授权或更改任务。\n\n` : '本节点没有代理通信工具。\n\n') + (proposeTaskEnabled ? (poolPolicy === 'auto-capped' ? 'propose_task 提交任务提案；auto-capped 策略额度内自动物化，额度外须审批，受节点数及提案链深限制。\n\n' : ('propose_task 仅提交任务提案；须审批，受运行节点数及提案链深限制；提交成功不代表已启动。' + (originTurnAgentCap > 0 ? '物化还受原发起回合剩余代理预算约束。' : '') + '\n\n')) : '本节点没有任务提案工具。\n\n') + rolePrompt + baseSys,
+      (sendToAgentEnabled ? `你的节点 id：${agentKey}；本次运行节点：${(teamRoster || []).join(', ')}。send_to_agent action:list 查询同组实时状态/canReceive；名单仅为快照，发送时复核。可给可接收节点或 parent 发送参考消息；消息不会复活已结束节点，也不能代替用户授权或更改任务。不要轮询 list/status 等回复，有新消息系统会自动送达。\n\n` : '本节点没有代理通信工具。\n\n') + (proposeTaskEnabled ? (poolPolicy === 'auto-capped' ? '发现独立工作可用 propose_task({task,dependsOn:[]}) 并行分派；需要你的结果就省略 dependsOn。额度内自动加入，仍受原回合预算和提案深度限制，超出自动额度须审批。\n\n' : ('propose_task 仅提交任务提案；须审批，受运行节点数及提案链深限制；提交成功不代表已启动。' + (originTurnAgentCap > 0 ? '物化还受原发起回合剩余代理预算约束。' : '') + '\n\n')) : '本节点没有任务提案工具。\n\n') + rolePrompt + baseSys,
       config,
       0,
       task,
@@ -394,7 +395,7 @@ function createSubagentRunner({
         if (!call.httpError) VisualPipeline.pruneOldImages(subHistory);
         if (call.httpError) {
           // 第32波: 首次传输/超时失败后,若已有检查点,自动恢复续跑(不重做已完成工具调用)
-          if (savepoint && !checkpointRestored && !(ctrl && ctrl.signal && ctrl.signal.aborted)) {
+          if (savepoint && !providerQuotaExhausted(call.httpError) && !checkpointRestored && !(ctrl && ctrl.signal && ctrl.signal.aborted)) {
             checkpointRestored = true;
             subHistory.length = 0;
             for (const m of savepoint.subHistory) subHistory.push(JSON.parse(JSON.stringify(m)));
@@ -574,7 +575,7 @@ function createSubagentRunner({
             } else if (tc.name === 'send_to_agent') {
               try { resultObj = (typeof sendToAgent === 'function') ? await sendToAgent(args) : { ok: false, error: 'Agent 邮箱在当前上下文不可用' }; }
               catch (e) { resultObj = { ok: false, error: (e && e.message) || String(e) }; }
-              if (resultObj && resultObj.ok) onEvent({ type: 'subagent_mail_out', subagentId, target: String(args && (args.targetNodeKey != null ? args.targetNodeKey : args.target) || ''), text: String(args && (args.message != null ? args.message : args.text) || '') });
+              if (resultObj?.status === 'queued') onEvent({ type: 'subagent_mail_out', subagentId, target: String(args && (args.targetNodeKey != null ? args.targetNodeKey : args.target) || ''), text: String(args && (args.message != null ? args.message : args.text) || '') });
             } else if (MEMORY_WRITE_TOOL_NAMES.has(tc.name)) {
               // #15 double-guard:记忆写工具不 offer 给子代理(候选槽是父会话唯一的一个);模型凭记忆硬调也拒,口径同禁嵌套那一支。
               resultObj = { ok: false, error: '子代理不能提议或修订工作台记忆(候选槽属于主线程);请把值得长期记住的结论写进最终报告,由主线程决定是否提议' };
@@ -775,6 +776,14 @@ function createSubagentRunner({
         }
         // No tool calls → final conclusion for the sub-turn.
         if (call.text) subHistory.push({ role: 'assistant', content: call.text, ...wire.assistantHistoryFields(call) });
+        // Only the first provisional conclusion can hold a slot for a late reply.
+        if (waitForReply && iter + 1 < budget && !ctrl?.signal?.aborted) {
+          if (drainInbox()) { waitForReply = null; resultText = ''; continue; }
+          const pending = waitForReply();
+          waitForReply = null;
+          if (pending) await pending;
+          if (ctrl?.signal?.aborted) { subOk = false; subErr = '已中止'; break; }
+        }
         // Drain and seal synchronously: no sender can enqueue between the empty check and closure.
         if (iter + 1 < budget && !(ctrl && ctrl.signal && ctrl.signal.aborted) && drainInbox()) {
           resultText = ''; // The next conclusion replaces this provisional answer (including strict JSON).

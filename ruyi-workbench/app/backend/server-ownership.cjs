@@ -136,7 +136,16 @@ const ServerOwnership = ((netModule, fsModule, pathModule, osModule, cryptoModul
     const unknown = () => ownershipError('DATA_ROOT_OWNER_UNKNOWN',
       `无法确认遗留 socket 的所有权，已保留现场，请核实原服务并人工处理：${endpoint}。 / Cannot verify residual socket owner.`);
     let record;
-    try { record = readSocketOwner(recordFile); } catch { throw unknown(); }
+    // /private/tmp can be swept independently of Darwin's per-user TMPDIR.
+    // Never fall back on a malformed, inaccessible or mismatched primary.
+    try {
+      try { fsModule.lstatSync(recordFile); }
+      catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        recordFile = endpoint + '.owner.json';
+      }
+      record = readSocketOwner(recordFile);
+    } catch { throw unknown(); }
     if (!stat.isSocket() || stat.uid !== process.getuid() || !record || record.schema !== 1
         || record.canonical !== canonical || record.endpoint !== endpoint || !sameFile(stat, record)
         || !Number.isInteger(record.pid) || record.pid <= 0) throw unknown();
@@ -192,12 +201,15 @@ const ServerOwnership = ((netModule, fsModule, pathModule, osModule, cryptoModul
         await recoverSocket(canonical, oldEndpoint, recordFile);
         legacy.push(await bindSocket(canonical, oldEndpoint));
         const stat = fsModule.lstatSync(oldEndpoint);
-        const recordFd = privateFile(recordFile, fsModule.constants.O_CREAT | fsModule.constants.O_WRONLY);
-        try {
-          fsModule.ftruncateSync(recordFd, 0);
-          fsModule.writeFileSync(recordFd, JSON.stringify({ schema: 1, canonical, endpoint: oldEndpoint,
-            pid: process.pid, dev: stat.dev, ino: stat.ino, birthtimeMs: stat.birthtimeMs }));
-        } finally { fsModule.closeSync(recordFd); }
+        const evidence = JSON.stringify({ schema: 1, canonical, endpoint: oldEndpoint,
+          pid: process.pid, dev: stat.dev, ino: stat.ino, birthtimeMs: stat.birthtimeMs });
+        for (const file of [recordFile, oldEndpoint + '.owner.json']) {
+          const recordFd = privateFile(file, fsModule.constants.O_CREAT | fsModule.constants.O_WRONLY);
+          try {
+            fsModule.ftruncateSync(recordFd, 0);
+            fsModule.writeFileSync(recordFd, evidence);
+          } finally { fsModule.closeSync(recordFd); }
+        }
       }
     } catch (error) {
       try { await Promise.all(legacy.map(handle => handle.release())); } finally { fsModule.closeSync(fd); }

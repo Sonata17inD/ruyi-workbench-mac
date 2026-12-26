@@ -141,11 +141,11 @@ function createProviderToolOffer({ sessions, policy }) {
     if (opts && opts.proposeTaskEnabled) {
       out.push({ type: 'function', function: {
         name: 'propose_task',
-        description: '当你发现需要一个新的协作节点来完成某个子任务时,提交一个任务提案到本次运行的共享任务池,等待编排者审批。审批通过后它会作为一个新的工作流节点自动执行(走完整的资源/预算/记账管线)。这不会阻塞你——提交后立刻返回,你应继续完成自己当前的任务,不要等待它。',
+        description: '当你发现需要一个新的协作节点来完成某个子任务时,提交一个任务提案到本次运行的共享任务池,按用户设置自动或人工审批。获批后它会作为一个新的工作流节点自动执行(走完整的资源/预算/记账管线)。这不会阻塞你——提交后立刻返回,你应继续完成自己当前的任务,不要等待它。',
         parameters: { type: 'object', properties: {
           task: { type: 'string', description: '新节点要完成的具体任务描述(必填)。' },
           roleId: { type: 'string', description: '可选。为新节点指定一个已有的 Agent 角色 id。' },
-          dependsOn: { type: 'array', items: { type: 'string' }, description: '可选。新节点依赖的现有节点 id 列表;缺省依赖你自己(提案者)。' },
+          dependsOn: { type: 'array', items: { type: 'string' }, description: '可选。新节点依赖的现有节点 id 列表;缺省依赖你自己(提案者)。独立任务显式传 [] 可立即并行。' },
           resources: { type: 'array', items: { type: 'string' }, description: '可选。新节点声明的资源(用于并发排他/只读,格式同工作流节点)。' },
           toolTier: { type: 'string', enum: ['read', 'edit', 'exec'], description: '可选。新节点的工具级别,不得高于你自己的级别。' },
           model: { type: 'string', description: '可选。为新节点按任务难易指定模型 id(从系统提示里列出的、与新节点引擎匹配的可选模型中选;简单/大批量→快、复杂推理→强、其余→均衡;填错会让节点失败)。省略则继承你(提案者)的模型。' },
@@ -160,8 +160,8 @@ function createProviderToolOffer({ sessions, policy }) {
         name: 'send_to_agent',
         description: '参考消息不改变任务或授权。下次模型调用前投递，不唤醒会话；终态或不支持收件则无法投递。',
         parameters: { type: 'object', properties: {
-          action: { type: 'string', enum: ['send', 'status', 'list'], description: '默认send；status查本人回执（delivered仅指上下文注入）；list查节点状态/canReceive快照，不发信或扣配额。' },
-          messageId: { type: 'string', description: 'status必填：消息回执ID。' },
+          action: { type: 'string', enum: noAgentTools ? ['send', 'status', 'list'] : ['send', 'status', 'list', 'request', 'reply', 'prioritize'], description: (noAgentTools ? '' : '跨会话 request 提问，reply 用原问题 messageId 答复，均需 targetSessionId 和 message。prioritize 用 runId 和 targetNodeKey 优先安排本会话模型派发的后台组排队节点。') + '默认send；status查本人回执（delivered仅指上下文注入）；list查节点状态/canReceive快照，不发信或扣配额。' },
+          messageId: { type: 'string', description: 'status 查回执或 reply 答复时必填。' },
           targetNodeKey: { type: 'string', description: '同run节点ID；子节点可填parent。' },
           runId: { type: 'string', description: '主会话send/status操作节点必填；list省略列本会话活run，指定可读历史。子节点绑定本run+parent。' },
           targetSessionId: { type: 'string', description: '主会话可选其他会话ID；与runId/targetNodeKey互斥。' },

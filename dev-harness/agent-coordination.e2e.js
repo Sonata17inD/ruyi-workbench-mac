@@ -10,6 +10,13 @@ const { loadServerInternals } = require('./lib/server-internals');
 const { ok, done } = createRunner('AGENT COORDINATION');
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ruyi-coordination-'));
 const wait = ms => new Promise(r => setTimeout(r, ms));
+let provisional;
+const fastDone = new Promise(r => { provisional = r; });
+let releaseExclusive;
+const exclusiveHeld = new Promise(r => { releaseExclusive = r; });
+const order = [];
+let releaseAuto;
+const autoHeld = new Promise(r => { releaseAuto = r; });
 let sequence = [], seqId = 0, releaseKeeper;
 const held = new Promise(r => { releaseKeeper = r; });
 function toolResult(messages, id) { const m = messages.find(m => m.tool_call_id === id); return m ? JSON.parse(m.content) : null; }
@@ -18,6 +25,26 @@ async function handler(req) {
   const user = req.messages.find(m => m.role === 'user');
   if (sys.includes('子任务执行体')) {
     const task = String(user && user.content || '');
+    if (task.includes('FAST_MAIL')) {
+      if (!toolResult(req.messages, 'ask_slow')) return toolCallFrames('send_to_agent', { targetNodeKey: 'slow', message: 'question' }, 'ask_slow');
+      if (req.messages.some(m => m.role === 'user' && String(m.content).includes('LATE_ACK'))) return textFrames('revised with ACK');
+      provisional();
+      return textFrames('early answer');
+    }
+    if (task.includes('SLOW_MAIL')) {
+      if (toolResult(req.messages, 'late_reply')) return textFrames('done');
+      await fastDone;
+      await wait(850);
+      return toolCallFrames('send_to_agent', { targetNodeKey: 'fast', message: 'LATE_ACK' }, 'late_reply');
+    }
+    if (task.includes('EXCLUSIVE_HOLDER')) { await exclusiveHeld; return textFrames('released'); }
+    if (task.includes('EXCLUSIVE_FIRST')) order.push('first');
+    if (task.includes('EXCLUSIVE_SECOND')) order.push('second');
+    if (task.includes('AUTO_COORD_ROOT')) {
+      if (!toolResult(req.messages, 'auto_add')) return toolCallFrames('propose_task', { task: 'AUTO_HELP', dependsOn: [] }, 'auto_add');
+      await autoHeld;
+      return textFrames('root complete');
+    }
     if (task.includes('KEEP_COORDINATION')) { await held; return textFrames('keeper complete'); }
     if (task.includes('PROPOSE_COORDINATION')) {
       const steps = [
@@ -66,6 +93,45 @@ async function main() {
     };
     const read = async runId => (await (await fetch(base + `/api/agent-runs/${runId}?sessionId=${sid}`, { headers })).json()).run;
     const poll = async (runId, predicate) => { for (let i = 0; i < 150; i++) { const run = await read(runId); if (run && predicate(run)) return run; await wait(40); } throw new Error('run predicate timeout'); };
+    const [ask] = await chat(sid, [['send_to_agent', { action: 'request', targetSessionId: other, message: 'QUESTION_PEER' }]]);
+    ok(ask.ok && !ask.targetActive, 'question queued without waking another session');
+    const answer = { action: 'reply', targetSessionId: sid, messageId: ask.messageId, message: 'ANSWER_PEER' };
+    const [reply, duplicateReply] = await chat(other, [['send_to_agent', answer], ['send_to_agent', answer]]);
+    ok(reply.ok && !duplicateReply.ok, 'actual recipient can answer a delivered request once');
+    const [receipt] = await chat(sid, [['send_to_agent', { action: 'status', targetSessionId: other, messageId: ask.messageId }]]);
+    ok(receipt.replied && receipt.replyMessageId === reply.messageId && receipt.delivered, 'request receipt links the verified reply');
+    const [auto] = await chat(sid, [['orchestrate_agents', { background: true, nodes: [{ id: 'root', task: 'AUTO_COORD_ROOT' }] }]]);
+    try {
+      const expanded = await poll(auto.runId, r => r.nodes.some(n => n.fromPool && n.status === 'succeeded'));
+      ok(expanded.originTurnAgentCap === 3 && expanded.nodes[0].status === 'running' && expanded.nodes[1].dependsOn.length === 0,
+        'auto-capped setting dispatches independent helper while proposer is blocked, retaining originating budget');
+    } finally { releaseAuto(); }
+    await poll(auto.runId, r => r.status === 'succeeded');
+    await post('/api/config', { subagentMaxConcurrent: 2, subagentMaxPerTurn: 4 });
+    const [blocked] = await chat(sid, [['orchestrate_agents', { background: true, nodes: [
+      { id: 'hold', task: 'EXCLUSIVE_HOLDER', resources: ['browser:coord'] },
+      { id: 'first', task: 'EXCLUSIVE_FIRST', resources: ['browser:coord'] },
+      { id: 'second', task: 'EXCLUSIVE_SECOND', resources: ['browser:coord'] },
+      { id: 'free', task: 'UNRELATED' },
+    ] }]]);
+    try {
+      const busy = await poll(blocked.runId, r => r.nodes.some(n => n.id === 'free' && n.status === 'succeeded'));
+      ok(busy.concurrency === 2 && busy.nodes[1].status === 'queued' && busy.nodes[2].status === 'queued',
+        'two slots: unrelated work proceeds while contenders for a held resource stay queued');
+      const [prioritized] = await chat(sid, [['send_to_agent', { action: 'prioritize', runId: blocked.runId, targetNodeKey: 'second' }]]);
+      ok(prioritized.ok && prioritized.priorityId === 'second', 'own pending background node can be prioritized');
+    } finally { releaseExclusive(); }
+    await poll(blocked.runId, r => r.status === 'succeeded');
+    ok(order.join(',') === 'second,first', 'real provider dispatch honors priority once the exclusive lease is released');
+    await post('/api/config', { subagentMaxConcurrent: 3, subagentMaxPerTurn: 3 });
+    const [late] = await chat(sid, [['orchestrate_agents', { nodes: [
+      { id: 'fast', task: 'FAST_MAIL' }, { id: 'slow', task: 'SLOW_MAIL' },
+    ] }]]);
+    const completed = await read(late.runId);
+    ok(completed.nodes[0].result.includes('revised with ACK') && !completed.nodes[0].result.includes('early answer'),
+      'reply 850ms after provisional answer reaches fast node and replaces provisional text');
+    ok(late.messageReceipts?.length === 2 && late.messageReceipts.every(m => m.delivered && !('text' in m)),
+      'completion carries both delivery receipts without message bodies or polling');
     const [preflight, syncOne, syncTwo, overCap] = await chat(sid, [
       ['orchestrate_agents', { nodes: [{ id: 'bad1', task: 'bad', role: 'missing-coord-role' }, { id: 'bad2', task: 'bad' }, { id: 'bad3', task: 'bad' }] }],
       ['orchestrate_agents', { task: 'SYNC_COORD_ONE' }],
@@ -105,6 +171,8 @@ async function main() {
     const followRequest = fake.requests.find(r => String((r.messages.find(m => m.role === 'user') || {}).content || '').includes('FOLLOW_COORDINATION'));
     ok(followRequest && JSON.stringify(followRequest.messages).includes('OLD_RESULT_REFERENCE') && JSON.stringify(followRequest.messages).includes('FOLLOW_COORDINATION'), 'real followup child provider receives new task and old bounded reference');
     await post(`/api/agent-runs/${runId}`, { sessionId: sid, action: 'pause' });
+    const [foreignPriority] = await chat(other, [['send_to_agent', { action: 'prioritize', runId, targetNodeKey: 'keeper' }]]);
+    ok(!foreignPriority.ok && foreignPriority.reason === 'run_unavailable', 'cannot reorder another session');
     const [pausedList, pausedSend] = await chat(sid, [['send_to_agent', { action: 'list', runId }], ['send_to_agent', { runId, targetNodeKey: 'keeper', message: 'paused reference' }]]);
     ok(pausedList.runs[0].paused && pausedList.runs[0].nodes.find(n => n.nodeId === 'keeper').canReceive && pausedSend.status === 'queued', 'paused group roster and actual send both allow queued reference mail');
     await post(`/api/agent-runs/${runId}`, { sessionId: sid, action: 'resume' });

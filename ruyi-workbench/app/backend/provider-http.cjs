@@ -81,6 +81,10 @@ function providerThrownErrorText(e) {
   return extra ? `${msg} (${extra})` : msg;
 }
 
+function providerQuotaExhausted(error) {
+  return /^\s*HTTP 429\b/i.test(error) && /\b(?:credit_balance_exhausted|insufficient_quota|no credits remaining)\b/i.test(error);
+}
+
 function createProviderHttp({ PrivacyGateway }) {
 // ── 架构还债批 2 · A:OpenAI 兼容服务商 HTTP 路径的原语只有这一个住处 ─────────────────────────────────────
 // 修前这套东西散在五个模块:端点 URL 归一化住在 CLI 引擎文件(05),请求头(content-type + Bearer + 自定义头)
@@ -177,6 +181,7 @@ async function providerPostJsonOnce({ url, headers, body, timeoutMs, sseFallback
 // 'Provider stream error: …' / 'Anthropic stream error: …',错误正文里完全可能引用别处的 "HTTP 429" —— 不锚定就把这种
 // 「已显示内容的流内失败」误判成瞬时失败重放一遍。
 function providerCallIsTransient(call) {
+  if (providerQuotaExhausted(call?.httpError)) return false;
   const he0 = String((call && call.httpError) || '');
   const status0 = Number((/^\s*HTTP (\d{3})\b/.exec(he0) || [])[1]);
   return Boolean(call && (call.transportError || call.failoverStatus || status0 === 429 || status0 === 529));
@@ -243,4 +248,4 @@ async function withTransientRetry({ attempt, classify, maxRetries, backoffMs, si
 
 return { PROVIDER_LAN_HOST_SUFFIXES, ProviderHttpHooks, abortableDelay, providerApiBase, providerBaseIsLocalOrLan, providerBaseWithV1, providerCallIsTransient, providerCompletionUrl, providerPostJsonOnce, providerRequestHeaders, providerResponsesBase, providerSseAsCompletion, withTransientRetry };
 }
-module.exports = { providerEndpoints, createProviderHttp, providerScrubSecrets, providerRetryAfterMs, providerThrownErrorText };
+module.exports = { providerQuotaExhausted, providerEndpoints, createProviderHttp, providerScrubSecrets, providerRetryAfterMs, providerThrownErrorText };

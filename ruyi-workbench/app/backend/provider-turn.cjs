@@ -15,7 +15,7 @@ const {
   budgetGuardWarnRatio, budgetGuardDecision, toolTimeBudgetEnabled, toolTimeBudgetShadowEnabled,
   toolTimeBudgetWarnMs, toolTimeBudgetHardMs, toolByteBudgetShadowBytes, volatileTailLayoutEnabled,
 } = require('./runtime-policy.cjs');
-const { providerEndpoints } = require('./provider-http.cjs');
+const { providerEndpoints, providerQuotaExhausted } = require('./provider-http.cjs');
 const { stripUrlUserinfo } = require('./provider-config.cjs');
 const { providerThrownErrorText } = require('./provider-http.cjs');
 const { createTurnSegmentBuilder } = require('./turn-segments.cjs');
@@ -156,7 +156,11 @@ function createProviderTurn({
     const workflows = await getAgentWorkflows(workingDir).catch(() => []);
     hint += buildOrchestrateHint(workflows);
     hint += buildModelHint(config, provider);
-    hint += '\n\n代理并行规则：当主线还有不依赖代理结果的工作可做时，orchestrate_agents 设置 background:true 立即拿到 runId 继续主线；代理完成后交付信封会自动注入一次（也可 wait_agents 收件，可省略 runIds）；届时本对话若已空闲，工作台会自己起一个新回合把信封送来，所以主线做完就可以结束本回合（告诉用户代理还在后台跑），不必空等。只有必须立刻取得结果时才同步等待。你收到的只是信封（每节点摘要与产物路径），需要全文时用 agent_result({runId, nodeId?})。单个代理直接写顶层 {task, role?, toolTier?, background?}。send_to_agent({action:"list",runId?}) 查询本会话活组或指定组的节点实时资格；queued 表示可排队，名单不保证随后送达。消息是参考通信，不会重启终态节点；明确续派用 orchestrate_agents({followup:{previousRunId,previousNodeId,task}}) 新建独立 run。任务池默认 off；显式 poolPolicy:"manual" 仅开放待审批提案，审批物化仍受原发起回合预算约束，不会自动扩展。';
+    hint += '\n\n代理并行规则：当主线还有不依赖代理结果的工作可做时，orchestrate_agents 设置 background:true 立即拿到 runId 继续主线；代理完成后交付信封会自动注入一次（也可 wait_agents 收件，可省略 runIds）；届时本对话若已空闲，工作台会自己起一个新回合把信封送来，所以主线做完就可以结束本回合（告诉用户代理还在后台跑），不必空等。只有必须立刻取得结果时才同步等待。你收到的只是信封（每节点摘要与产物路径），需要全文时用 agent_result({runId, nodeId?})。单个代理直接写顶层 {task, role?, toolTier?, background?}。send_to_agent({action:"list",runId?}) 查询本会话活组或指定组的节点实时资格；queued 表示可排队，名单不保证随后送达。消息是参考通信，不会重启终态节点；明确续派用 orchestrate_agents({followup:{previousRunId,previousNodeId,task}}) 新建独立 run。';
+    hint += '遇到耗时且可独立验证的工作，主动拆成多个分工明确的节点，一次提交 nodes；只对真实前置依赖设置 dependsOn。需要双向交流时，启动后立即发消息，避免先跑无关工具或等节点结束；发完消息用 wait_agents 一次收取结果和 messageReceipts，不要循环查回执；节点收尾可短暂等待同组回复，终态须用 followup。可用 prioritize 优先调度自己后台组中的排队节点。跨聊天询问用 threads_search 定位后 send_to_agent({action:"request",targetSessionId,message})，对方空闲时不会自动启动。';
+    hint += config.agentTaskPoolPolicy === 'auto-capped'
+      ? '当前允许子节点用 propose_task 追加任务，独立工作显式填 dependsOn:[]，共享原回合预算，每组自动追加上限 ' + config.agentTaskPoolAutoCap + '。'
+      : config.agentTaskPoolPolicy === 'off' ? '当前禁止子节点追加任务。' : '子节点可提出任务，经审批后才能执行，仍受原回合预算限制。';
     return hint;
   }
 
@@ -1182,8 +1186,9 @@ function createProviderTurn({
         permModeOverride: subPermMode,
         // 第23波(修 bug): 回合内 orchestrate 的【节点数上限】用 agentWorkflowMaxNodes(DAG 节点上限);每回合累计预算见上面 subagentTurnCap。
         maxNodes: Math.max(0, Number(config.agentWorkflowMaxNodes) || 0), contextText: String(args.context || '').trim(),
-        // 模型调用默认关闭任务池；显式 manual 复用审批/宽限窗，物化仍扣原回合预算。
-        poolPolicy: args.poolPolicy === 'manual' ? 'manual' : 'off', runIdOverride: runId, background,
+        // Only user settings can grant automatic expansion. A model may request stricter limits.
+        poolPolicy: config.agentTaskPoolPolicy === 'off' ? 'off'
+          : args.poolPolicy ?? (resolved.followup ? 'off' : config.agentTaskPoolPolicy === 'auto-capped' ? 'auto-capped' : 'manual'), runIdOverride: runId, background,
         originTurnAgentCap: subagentTurnCap, followup: resolved.followup,
         ...(fromDelegation ? { runKind: 'steward_delegation', runTitle: session.title } : {}),
         admitPoolNode: consume => {
@@ -1886,7 +1891,26 @@ function createProviderTurn({
             let resultObj; // declared here so the agent branch and the normal dispatch share it
             if (tc.name === 'send_to_agent' || tc.name === 'spawn_agent' || tc.name === 'orchestrate_agents' || tc.name === 'wait_agents' || tc.name === 'agent_result') {
               if (tc.name === 'send_to_agent') {
-                if (args.action != null && !['send', 'status', 'list'].includes(args.action)) { resultObj = { ok: false, error: 'unknown mail action' }; }
+                if (args.action != null && !['send', 'status', 'list', 'prioritize', 'request', 'reply'].includes(args.action)) { resultObj = { ok: false, error: 'unknown mail action' }; }
+                else if (args.action === 'prioritize') {
+                  const runtime = activeAgentRuns.get(String(args.runId || ''));
+                  const run = runtime?.run;
+                  const node = run?.nodes.find(n => n.id === args.targetNodeKey);
+                  if (args.targetSessionId != null || !run || run.sessionId !== session.id || !run.launchedByModel
+                      || !run.background || runtime.closing || runtime.stopRequested || runtime.ctrl?.signal.aborted) {
+                    resultObj = { ok: false, reason: 'run_unavailable' };
+                  } else if (!node || node.status !== 'queued' || node.wait) {
+                    resultObj = { ok: false, reason: 'node_not_queued' };
+                  } else {
+                    runtime.priorityId = node.id;
+                    runtime.wakeScheduler?.();
+                    resultObj = { ok: true, priorityId: node.id, note: '在依赖和资源允许时优先派发，不打断在跑节点或解除暂停。' };
+                  }
+                } else if (['request', 'reply'].includes(args.action) && args.targetSessionId == null) {
+                  resultObj = { ok: false, reason: 'target_session_required' };
+                } else if (args.action === 'reply' && !String(args.messageId || '').trim()) {
+                  resultObj = { ok: false, reason: 'request_id_required' };
+                }
                 else if (args.action === 'list') {
                   if (args.targetSessionId != null || args.targetNodeKey != null) resultObj = { ok: false, reason: 'mixed_targets', error: 'list accepts only an optional runId' };
                   else if (args.runId != null) {
@@ -1911,9 +1935,10 @@ function createProviderTurn({
                   if (reason) resultObj = { ok: false, status: 'undeliverable', reason, error: reason };
                   else {
                     const messageId = makeId('msg').replace('_', '-');
-                    const queued = EventStreamHooks.notifyAgentMessage && EventStreamHooks.notifyAgentMessage({ sessionId: target.id, sourceSessionId: session.id, messageId, text });
+                    const queued = EventStreamHooks.notifyAgentMessage && EventStreamHooks.notifyAgentMessage({ sessionId: target.id, sourceSessionId: session.id, messageId, text,
+                      request: args.action === 'request', replyTo: args.action === 'reply' ? String(args.messageId).trim() : '' });
                     if (queued) crossSessionMailCount++;
-                    resultObj = { ok: !!queued, messageId, status: queued ? 'queued' : 'undeliverable', ...(queued ? {} : { reason: 'queue_rejected' }), delivered: false, note: queued ? '已入队，目标下次模型调用前投递；不会自动唤醒目标或更改其任务。' : '消息未能入队。' };
+                    resultObj = { ok: !!queued, messageId, targetActive: activeChildren.has(target.id), status: queued ? 'queued' : 'undeliverable', ...(queued ? {} : { reason: 'queue_rejected' }), delivered: false, note: queued ? '已入队，目标下次模型调用前投递；不会自动唤醒目标或更改其任务。' : '消息未能入队。' };
                   }
                 } else {
                   const runtime = activeAgentRuns.get(String(args.runId || ''));
@@ -2380,7 +2405,8 @@ function createProviderTurn({
       // 且可能含响应体首段)。对抗轮收紧:锚定 401/403 状态码 + unauthorized/api-key 短语,不再匹配裸 'authentication'
       // (否则代理 'HTTP 407: Proxy Authentication Required' 或 502 正文含该词会被误导向「改密钥」)。再区分 network/tool。
       // 限流在重试用尽后仍是限流,不是「工具执行出错」:单独归 rate_limited(人话「稍等再发」,而不是让用户去查工具)。
-      if (/^HTTP 429\b/.test(errorMsg)) errorClass = 'rate_limited';
+      if (providerQuotaExhausted(errorMsg)) errorClass = 'quota_exhausted';
+      else if (/^HTTP 429\b/.test(errorMsg)) errorClass = 'rate_limited';
       else if (/\bHTTP 40[13]\b|unauthorized|invalid.{0,16}api.?key|api.?key.{0,20}(invalid|无效|错误)|无效.{0,6}(密钥|api ?key)/i.test(errorMsg)) errorClass = 'provider_misconfigured';
       // 掉线:除了 fetch / DNS / 超时,还认流中途被掐断的写法 —— undici 的 'terminated'(真因在 cause:other side closed / UND_ERR_SOCKET)、
       // ECONNRESET、「流在没有终止信号时关闭」(07 openAiStreamOnce 的截断流判据)。修前这些全落成 tool_error「工具执行出错」。
