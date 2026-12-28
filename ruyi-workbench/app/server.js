@@ -3072,6 +3072,10 @@ function agentCliRetiredError(type) {
 // The last look before a program is started (05): the type itself, or the refusal.
 function runnableAgentCli(type) { if (agentCliRetired(type)) throw agentCliRetiredError(type); return type; }
 
+// Shared by session routes, default settings and the request adapters.
+const CLAUDE_THINKING_EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
+const PROVIDER_REASONING_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+
 // Serve ownership is an OS-held IPC handle, not a heartbeat file or an expiring lease.
 // Only serve acquires it; legitimate MCP children continue to share the data directory.
 const ServerOwnership = ((netModule, fsModule, pathModule, osModule, cryptoModule) => {
@@ -5703,7 +5707,6 @@ function defaultConfig() {
 }
 
 // 架构还债批 3·B: 权限档表(PERMISSION_MODES 等)、resolvePermissionMode 与 Agent 角色归一抽至 01e-permission-modes.js。
-const CLAUDE_THINKING_EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
 
 // Windows Explorer's "Copy as path" includes wrapping quotes. The picker already strips them for new UI
 // input, but older configs can retain both C:\\x and "C:\\x" as distinct recent/favorite entries. Clean at
@@ -13666,12 +13669,12 @@ function normalizeSessionEngineRoute(raw) {
   const model = String(raw.model || '').trim().slice(0, 256);
   if (raw.engine === 'openai') {
     const providerId = String(raw.providerId || '').trim().slice(0, 128);
-    return providerId ? { engine: 'openai', providerId, model } : null;
+    return providerId ? { engine: 'openai', providerId, model, ...(PROVIDER_REASONING_EFFORTS.has(raw.reasoningEffort) && { reasoningEffort: raw.reasoningEffort }) } : null;
   }
   if (raw.engine === 'agent' || raw.engine === 'claude') {
     // 登记过的 CLI 类型原样保留(停用的那一家也是:换掉它,这条对话以后就再也认不出来),其余归 claude(01f normalizeAgentCliType)。
     const agentCliType = normalizeAgentCliType(raw.agentCliType);
-    return { engine: 'agent', agentCliType, model };
+    return { engine: 'agent', agentCliType, model, ...(raw.reasoningEffort && CLAUDE_THINKING_EFFORTS.includes(raw.reasoningEffort) && { reasoningEffort: raw.reasoningEffort }) };
   }
   return null;
 }
@@ -13758,7 +13761,7 @@ function configForSessionEngineRoute(config, session) {
   }
   if (route.engine === 'openai') {
     const providers = (config.providers || []).map(provider => provider && provider.id === route.providerId
-      ? { ...provider, model: route.model || provider.model || '' }
+      ? { ...provider, model: route.model || provider.model || '', ...(route.reasoningEffort && { reasoningEffort: route.reasoningEffort }) }
       : provider);
     return { ...config, activeProvider: route.providerId, providers };
   }
@@ -13767,6 +13770,7 @@ function configForSessionEngineRoute(config, session) {
     activeProvider: 'claude-cli',
     agentCliType: route.agentCliType,
     model: route.model,
+    ...(route.reasoningEffort && { claudeThinkingEffort: route.reasoningEffort }),
   };
 }
 // The thread is answered by a service that is no longer in the settings. Its turn stops there (10); so does a team of that thread,
@@ -17199,7 +17203,7 @@ const ThreadBatchProposals = (() => {
 // Pure configuration update shared by the asynchronous remembered-route writer
 // and configuration-patch commits that already own the config write lock.
 function rememberLastUsedEngineRouteInConfig(current, nextRoute) {
-  const clean = normalizeSessionEngineRoute(nextRoute);
+  const clean = sanitizeLastUsedEngineRoute(nextRoute);
   if (!clean || JSON.stringify(normalizeSessionEngineRoute(current.lastUsedEngineRoute)) === JSON.stringify(clean)) return false;
   current.lastUsedEngineRoute = clean;
   return true;
@@ -17207,7 +17211,7 @@ function rememberLastUsedEngineRouteInConfig(current, nextRoute) {
 // ifNoneChosen: a choice for one thread. It says something about new threads only while nobody has chosen a model for them.
 async function rememberLastUsedEngineRoute(nextRoute, knownConfig, { ifNoneChosen = false } = {}) {
   try {
-    const clean = normalizeSessionEngineRoute(nextRoute);
+    const clean = sanitizeLastUsedEngineRoute(nextRoute);
     if (!clean) return false;
     const wanted = JSON.stringify(clean);
     if (knownConfig && typeof knownConfig === 'object'
@@ -36460,7 +36464,6 @@ const ProviderWireHooks = {};
 
 // Keep this allowlist shared by config normalization and request construction. Omission means "use the
 // endpoint/model default"; selected values use the OpenAI-compatible fields for their respective APIs.
-const PROVIDER_REASONING_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 function providerReasoningEffort(provider) {
   const effort = String(provider && (provider.reasoningEffort || provider.reasoning_effort) || '').trim().toLowerCase();
   return PROVIDER_REASONING_EFFORTS.has(effort) ? effort : '';

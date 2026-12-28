@@ -40,6 +40,7 @@ function applyTheme(theme) {
   // v1.0.2 (F5): 同 applyUiMode —— 值未变不重写 data-theme,避免 config 到达后与预绘同值时的无谓重排。
   // 主题预绘(index.html)默认 'system',与 server defaultConfig().theme 一致(体验走查 #17),新装机无闪;此处仅回写 localStorage。
   if (document.documentElement.getAttribute('data-theme') !== eff) document.documentElement.setAttribute('data-theme', eff);
+  $('ruyiFavicon')?.setAttribute('href', '/brand/tile-' + eff + '.svg');
   $('hljs-dark').disabled = eff !== 'dark';
   $('hljs-light').disabled = eff === 'dark';
   const tbtn = $('themeToggle');

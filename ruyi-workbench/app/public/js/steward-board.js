@@ -555,6 +555,7 @@ export function createStewardBoard({
   // ── ① 左栏的登记表与小判据（§2.3）──────────────────────────────────────────────
   // 组头计数与「点开即滚到那一组」的去处都读这一张表，不在别处写第二份组名。
   const RAIL_GROUP_LABELS = Object.freeze({
+    pinned: 'archive.pinned', recent: 'archive.recent',
     needs_you: 'rail.group.needsYou',
     running: 'rail.group.running',
     queued: 'rail.group.queued',
@@ -1517,15 +1518,23 @@ export function createStewardBoard({
       return 0;
     }
     const selected = railSelectedId();
-    const buckets = new Map(RAIL_GROUP_KEYS.map(key => [key, []]));
+    // Keep urgent work visible. Board mode retains all of the 3.4 lifecycle groups.
+    const board = byId('appFrame')?.classList.contains('rail-board');
+    const keys = board ? RAIL_GROUP_KEYS : ['needs_you', 'running', 'queued', 'pinned', 'recent'];
+    const buckets = new Map(keys.map(key => [key, []]));
     const now = new Date();
     // 3.1 复审：「今天没做完」除了末回合失败／被叫停，还认「停工了、最近一次班组运行没跑成」（stewardThreadRunUnfinished）——
     // 交办的多步任务被叫停或某一步失败时，协调回合自己 ok:true 收工，只看回合账会把它归进「今天收工」。
-    for (const group of groups) buckets.get(railGroupFor(group.aggregateState, group.updatedAt, now, group.rows.some(row => threadLastTurnFailed(row) || stewardThreadRunUnfinished(row)), group.rows.length > 0 && group.rows.every(threadIsBlank))).push(group);
+    for (const group of groups) {
+      const phase = railGroupFor(group.aggregateState, group.updatedAt, now, group.rows.some(row => threadLastTurnFailed(row) || stewardThreadRunUnfinished(row)), group.rows.length > 0 && group.rows.every(threadIsBlank));
+      const pinned = group.rows.some(row => sessionForRow(row)?.pinned ?? row.pinned);
+      const key = board || buckets.has(phase) ? phase : pinned ? 'pinned' : 'recent';
+      buckets.get(key).push(group);
+    }
     const units = new Map();
     const sections = new Map();
     let printed = 0;
-    for (const key of RAIL_GROUP_KEYS) {
+    for (const key of keys) {
       const list = buckets.get(key);
       if (!list.length) continue;
       list.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));

@@ -7,12 +7,12 @@ function normalizeSessionEngineRoute(raw) {
   const model = String(raw.model || '').trim().slice(0, 256);
   if (raw.engine === 'openai') {
     const providerId = String(raw.providerId || '').trim().slice(0, 128);
-    return providerId ? { engine: 'openai', providerId, model } : null;
+    return providerId ? { engine: 'openai', providerId, model, ...(PROVIDER_REASONING_EFFORTS.has(raw.reasoningEffort) && { reasoningEffort: raw.reasoningEffort }) } : null;
   }
   if (raw.engine === 'agent' || raw.engine === 'claude') {
     // 登记过的 CLI 类型原样保留(停用的那一家也是:换掉它,这条对话以后就再也认不出来),其余归 claude(01f normalizeAgentCliType)。
     const agentCliType = normalizeAgentCliType(raw.agentCliType);
-    return { engine: 'agent', agentCliType, model };
+    return { engine: 'agent', agentCliType, model, ...(raw.reasoningEffort && CLAUDE_THINKING_EFFORTS.includes(raw.reasoningEffort) && { reasoningEffort: raw.reasoningEffort }) };
   }
   return null;
 }
@@ -99,7 +99,7 @@ function configForSessionEngineRoute(config, session) {
   }
   if (route.engine === 'openai') {
     const providers = (config.providers || []).map(provider => provider && provider.id === route.providerId
-      ? { ...provider, model: route.model || provider.model || '' }
+      ? { ...provider, model: route.model || provider.model || '', ...(route.reasoningEffort && { reasoningEffort: route.reasoningEffort }) }
       : provider);
     return { ...config, activeProvider: route.providerId, providers };
   }
@@ -108,6 +108,7 @@ function configForSessionEngineRoute(config, session) {
     activeProvider: 'claude-cli',
     agentCliType: route.agentCliType,
     model: route.model,
+    ...(route.reasoningEffort && { claudeThinkingEffort: route.reasoningEffort }),
   };
 }
 // The thread is answered by a service that is no longer in the settings. Its turn stops there (10); so does a team of that thread,

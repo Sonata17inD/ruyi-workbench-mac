@@ -300,6 +300,13 @@ const PAYLOAD_FILES = [
   'app/public/css/views/background-tray.css', // 135c
   'app/public/css/views/migration.css', // W2 迁移中心
   'app/public/css/views/hyperlink.css',
+  'app/public/css/views/archive-workbench.css',
+  'app/public/js/image-viewer.js',
+  'app/public/brand/mark-dark.svg',
+  'app/public/brand/mark-light.svg',
+  'app/public/brand/mark-mono.svg',
+  'app/public/brand/tile-dark.svg',
+  'app/public/brand/tile-light.svg',
   'app/public/styles.css',
   'app/public/vendor/marked.min.js',
   'app/public/vendor/highlight.min.js',

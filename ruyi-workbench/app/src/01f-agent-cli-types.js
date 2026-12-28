@@ -55,3 +55,7 @@ function agentCliRetiredError(type) {
 }
 // The last look before a program is started (05): the type itself, or the refusal.
 function runnableAgentCli(type) { if (agentCliRetired(type)) throw agentCliRetiredError(type); return type; }
+
+// Shared by session routes, default settings and the request adapters.
+const CLAUDE_THINKING_EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
+const PROVIDER_REASONING_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);

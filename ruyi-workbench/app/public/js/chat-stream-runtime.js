@@ -215,6 +215,7 @@ export function createChatStreamRuntime(deps = {}) {
     state,
     restoreMemoryProposalCard = async () => {},
     syncContextWindowManual = async () => {},
+    pendingThreadPreference = () => null,
     waitForSkillSelection = async () => true, threadCommands = () => null,   // 155 F20：管家视角里停止 / 压缩落到右栏那条（null = 工作台视角）
     switchSettingsTab,
     t,
@@ -855,6 +856,9 @@ export function createChatStreamRuntime(deps = {}) {
       // On failure preserve the draft/attachments and do not send with a different context limit.
       // 发送时立即订阅正在保存的技能，防止其他预检完成前失败的队列已被移除。
       try {
+        // A quick Enter after choosing a model or effort must use the saved route.
+        const pending = pendingThreadPreference(selectedId);
+        if (pending && !await pending) return;
         const [saved] = await Promise.all([waitForSkillSelection(), syncContextWindowManual()]);
         if (!saved) return;
       }

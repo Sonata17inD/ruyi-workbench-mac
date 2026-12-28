@@ -452,7 +452,8 @@ html:has(#appFrame), body:has(> #appFrame) { overflow: clip; overscroll-behavior
   }
   .app-topbar .app-status-chip { display: none; }
 }
-@container frame (max-width: 980px) {
+@media (max-width: 980px) {
+  :where(.app-frame:not(.index-open)) {
   /* 图标栏这一档比「看板密度」更硬：两条都写，且排在后面 —— 窄到这个份上时 440px 的密度
      没有意义（栏里连字都不印了）。 */
   .app-body,
@@ -540,6 +541,7 @@ html:has(#appFrame), body:has(> #appFrame) { overflow: clip; overscroll-behavior
   /* 56px 栏里只剩色点，色点只说「是哪条」：等你的那几条加一圈金色，在跑的加一圈蓝色，不用展开就看得出谁在等 */
   .task-rail .steward-board-thread:has(.steward-board-pill.is-asks-you, .steward-board-pill[data-state="needs_you"]) .steward-board-thread-head::after { box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--gold); }
   .task-rail .steward-board-thread:has(.steward-board-pill[data-state="running"]) .steward-board-thread-head::after { box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--accent); }
+  }
 }
 /* 全局 reduced-motion 熔断（base.css）之外，本层自己也把过渡关掉（§2.9：动效可以没有，信息不能少）。
    两道一起：CSS 过渡在这里关；View Transitions 那一路【根本不起】—— js/shell-mode.js 的

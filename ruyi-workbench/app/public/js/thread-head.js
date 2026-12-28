@@ -305,7 +305,7 @@ export function createThreadHead({
 
   function bindThreadHead() {
     const host = byId('threadChips');
-    if (host) chips.mount(host);
+    if (host) chips.mount(host, byId('composerModel'), byId('composerEffort'));
     // 换会话的信号：#sessionTitle 的文本由 session-experience.js 的 renderCurrentSession 单点写入，
     // 观察它即可 —— 不必也不该在这里缓存第二份会话，更不必给组合根加第二条接线（117g 的先例）。
     const title = byId('sessionTitle');

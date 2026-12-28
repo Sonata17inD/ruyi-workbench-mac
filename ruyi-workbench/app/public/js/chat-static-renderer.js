@@ -1,3 +1,4 @@
+import { openZoomableImageViewer } from './image-viewer.js';
 'use strict';
 
 // 33 号文 §4：子代理卡摘要的截短走 util.js 的【唯一口径】（按码点数，不再 slice 切半代理对）。
@@ -630,40 +631,7 @@ export function createChatStaticRenderer(deps = {}) {
     return chip;
   }
   function openAttachmentViewer(name, url, trigger) {
-    const backdrop = el('div', 'attachment-viewer-backdrop');
-    backdrop.setAttribute('role', 'dialog');
-    backdrop.setAttribute('aria-modal', 'true');
-    backdrop.setAttribute('aria-label', t('chat.attachmentViewerAria'));
-    backdrop.tabIndex = -1;   // 打开时把焦点放进来(键盘用户不会还停在背后的缩略图上),关闭时再还给它
-    const figure = el('figure', 'attachment-viewer');
-    const img = document.createElement('img');
-    img.src = url;
-    img.alt = name;
-    const caption = el('figcaption', 'attachment-viewer-caption', name);
-    figure.append(img, caption);
-    backdrop.appendChild(figure);
-    const opener = trigger || document.activeElement;
-    let closed = false;
-    const close = () => {
-      if (closed) return;
-      closed = true;
-      document.removeEventListener('keydown', onKey, true);
-      backdrop.remove();
-      // 焦点还给触发它的缩略图(它可能已随会话重画被换掉,那就不动)。
-      if (opener && opener.isConnected && typeof opener.focus === 'function') { try { opener.focus(); } catch { /* ignore */ } }
-    };
-    // document 捕获相位 + stopPropagation(同 help-viewer):app.js 的全局 Esc 兜底挂在 window 冒泡相位,
-    // 修前这里只在冒泡相位听、不拦,按一下 Esc 关大图的同时会把正在跑的回合也停掉。
-    const onKey = e => {
-      if (e.key === 'Tab') { e.preventDefault(); return; }   // 里面没有别的可聚焦件,别让 Tab 把焦点漏到背后的页面
-      if (e.key !== 'Escape') return;
-      e.stopPropagation(); e.preventDefault();
-      close();
-    };
-    backdrop.addEventListener('mousedown', e => { if (e.target === backdrop) close(); });
-    document.addEventListener('keydown', onKey, true);
-    document.body.appendChild(backdrop);
-    try { backdrop.focus(); } catch { /* ignore */ }
+    openZoomableImageViewer({ name, url, trigger, t, ariaLabel: t('chat.attachmentViewerAria') });
   }
 
   // Only Provider markers have this estimate and retention contract. Keep native measurements,

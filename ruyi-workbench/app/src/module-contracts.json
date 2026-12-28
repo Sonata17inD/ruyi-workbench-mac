@@ -461,6 +461,8 @@
       "provides": [
         "AGENT_CLI_DEFAULT_TYPE",
         "AGENT_CLI_TYPES",
+        "CLAUDE_THINKING_EFFORTS",
+        "PROVIDER_REASONING_EFFORTS",
         "agentCliRetired",
         "agentCliRetiredError",
         "isAgentCliType",
@@ -556,7 +558,6 @@
         "BROWSER_AUTOMATION_MODES",
         "CLAUDEPATH_CACHE_MS",
         "CLAUDE_NPM_EXE_REL",
-        "CLAUDE_THINKING_EFFORTS",
         "CONFIG_BOOKKEEPING_KEYS",
         "CONFIG_CACHE_MIN_AGE_MS",
         "CONFIG_EXPLICIT_KEY_MAX",
@@ -1228,6 +1229,13 @@
         },
         {
           "provider": "01f-agent-cli-types.js",
+          "symbol": "CLAUDE_THINKING_EFFORTS",
+          "kinds": [
+            "read"
+          ]
+        },
+        {
+          "provider": "01f-agent-cli-types.js",
           "symbol": "isAgentCliType",
           "kinds": [
             "call"
@@ -1872,9 +1880,23 @@
         },
         {
           "provider": "01f-agent-cli-types.js",
+          "symbol": "CLAUDE_THINKING_EFFORTS",
+          "kinds": [
+            "read"
+          ]
+        },
+        {
+          "provider": "01f-agent-cli-types.js",
           "symbol": "normalizeAgentCliType",
           "kinds": [
             "call"
+          ]
+        },
+        {
+          "provider": "01f-agent-cli-types.js",
+          "symbol": "PROVIDER_REASONING_EFFORTS",
+          "kinds": [
+            "read"
           ]
         }
       ]
@@ -2769,6 +2791,13 @@
         {
           "provider": "01-config.js",
           "symbol": "safeSessionId",
+          "kinds": [
+            "call"
+          ]
+        },
+        {
+          "provider": "01-config.js",
+          "symbol": "sanitizeLastUsedEngineRoute",
           "kinds": [
             "call"
           ]
@@ -5559,7 +5588,6 @@
       "layer": "foundation",
       "provides": [
         "OPENAI_STREAM_ERROR_STATUS",
-        "PROVIDER_REASONING_EFFORTS",
         "PROVIDER_TOOLS_UNSUPPORTED",
         "PROVIDER_TOOL_WORDS",
         "PROVIDER_WIRE_DEFAULT",
@@ -5650,6 +5678,13 @@
         "withInlineThinking"
       ],
       "requires": [
+        {
+          "provider": "01f-agent-cli-types.js",
+          "symbol": "PROVIDER_REASONING_EFFORTS",
+          "kinds": [
+            "read"
+          ]
+        },
         {
           "provider": "04h-provider-http.js",
           "symbol": "providerCompletionUrl",

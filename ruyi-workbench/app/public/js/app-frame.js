@@ -32,6 +32,7 @@ export const LENS_BACK = 'steward';      // 返回方向（工作台 → 管家�
 export const APP_FRAME_SCROLL_KEEPERS = Object.freeze(['stewardFeed', 'messages']);
 
 export function createAppFrame({
+  onRailChanged = () => {},
   applyShellMode = () => 'classic',
   documentRef = globalThis.document,
   // 组合根注入：两个视角此刻指的是【同一条线程】时返回它的 id，否则空串（见 markSharedThread）。
@@ -177,8 +178,10 @@ export function createAppFrame({
     const host = frame();
     if (!host) return false;
     host.classList.toggle('rail-board', open);
+    onRailChanged();
     const button = byId('railBoardBtn');
     if (button) button.setAttribute('aria-pressed', open ? 'true' : 'false');
+    host.ownerDocument?.dispatchEvent?.(new Event('ruyi:rail-density'));
     return open;
   }
   function isRailBoard() {
@@ -249,6 +252,45 @@ export function createAppFrame({
     bindSideClearance();
     const side = byId('appSideToggleBtn');
     if (side) side.onclick = () => setSideOpen(!isSideOpen());
+    const indexToggle = byId('railIndexToggle');
+    if (indexToggle) {
+      const rail = byId('sidebar');
+      function setIndex(open) {
+        frame().classList.toggle('index-open', open);
+        indexToggle.setAttribute('aria-expanded', String(open));
+      }
+      indexToggle.onclick = event => {
+        const open = !frame().classList.contains('index-open');
+        setIndex(open);
+        if (open && event.detail === 0) rail.querySelector('#newSessionBtn')?.focus();
+      };
+      document_.addEventListener('click', event => {
+        if (indexToggle.contains(event.target) || !frame().classList.contains('index-open')) return;
+        if (!rail.contains(event.target) || event.target.closest('.steward-board-thread-title, .rail-pocket-item, #archiveSettingsBtn, #newSessionBtn')) setIndex(false);
+      });
+      document_.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229 || !frame().classList.contains('index-open')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setIndex(false);
+        indexToggle.focus();
+      });
+    }
+    const threadOptions = byId('threadHead')?.querySelector('.thread-options');
+    if (threadOptions) {
+      threadOptions.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && threadOptions.open && !threadOptions.querySelector('[aria-expanded=true]')) {
+          event.stopPropagation();
+          threadOptions.open = false;
+          threadOptions.querySelector('summary').focus();
+        }
+      });
+      document_.addEventListener('pointerdown', event => {
+        if (threadOptions.open && !threadOptions.contains(event.target) && !event.target.closest('.popover, .modal-backdrop')) {
+          threadOptions.open = false;
+        }
+      });
+    }
     const board = byId('railBoardBtn');
     if (board) board.onclick = () => setRailBoard(!isRailBoard());
     setGearOpen(false);

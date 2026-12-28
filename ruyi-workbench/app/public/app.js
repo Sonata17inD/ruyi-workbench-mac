@@ -49,6 +49,7 @@ async function moved({ sessionId, cwd }, from) {   // a thread that waited for i
   if (state.currentSession?.id !== from) return; if (sessionId !== from) return state.openingThread || threadOnItsWay() || threadBeingCreated() ? undefined : openSession(sessionId);   // the person may look at another thread by now, or have chosen one
   state.currentSession.cwd = cwd; paintSessionMeta($('sessionMeta'), state.currentSession); renderWorkspacePicker(); }
 import { createShellModeController } from './js/shell-mode.js'; // 121-K1
+import { pendingThreadPreference } from './js/steward-chips.js';
 import { createAppFrame } from './js/app-frame.js'; // 121-K4
 import { createBootData, createBootFailure } from './js/boot-failure.js'; import { createPageStart } from './js/page-start.js'; import { createEscStop } from './js/esc-stop.js'; import { bindDesktopHands } from './js/desktop-hands.js';
 import { createEventStream } from './js/event-stream.js'; // 121-K2b
@@ -98,7 +99,6 @@ const {
   importMcpFromFolder: button => importMcpFromFolder(button),
   openOnboarding: () => openOnboardingWizard(), // 118a
 });
-
 const {
   bindFileBrowser,
   loadFileTree,
@@ -329,7 +329,7 @@ const {
   updateAgentTeamButton,
   updateSendBtn, followed,
 } = createChatStreamRuntime({
-  sendTyped: () => pageStart.sendTyped(), waitForSkillSelection, threadCommands: () => (stewardShellGuard ? stewardShellGuard.threadCommands() : null),
+  sendTyped: () => pageStart.sendTyped(), waitForSkillSelection, pendingThreadPreference, threadCommands: () => (stewardShellGuard ? stewardShellGuard.threadCommands() : null),
   openThreadBatch: id => openThreadBatchModal(id),
   $,
   api,
@@ -943,7 +943,7 @@ const stewardShellDomain = createStewardShellDomain({
   now: () => new Date(),
   openSession, // 117d：左栏行点击＝把中栏换成那条线程
   openInWorkbench, // 121-K5：焦点栏／对话流交付卡／左栏行的「在工作台打开」（切视角＋openSession，一处实现）
-  modelMenuExtras, // 121-K5（§3.1）：2.0 模型弹层独有的三件全局事，挂线程头那组 chip 的模型菜单尾部
+  modelMenuExtras: { ...modelMenuExtras, createSession: () => newSession({ focus: false }) }, // 121-K5（§3.1）：2.0 模型弹层独有的三件全局事，挂线程头那组 chip 的模型菜单尾部
   // 121 走查1-⑤（用户 2026-09-13 走查第 5 条）：线程头那组 chip 改完【这条线程】的引擎／模型／权限
   // 之后要刷的经典壳读面。退役前 2.0 的 setEngineModel 末尾跑的就是这三样（navigation-controls.js
   // 的 onEngineConfigChanged / updateEngineDependentUI / updateContextMeter），K5 换控件时漏掉了 ——
@@ -977,7 +977,7 @@ setRailRenderer(opts => (opts && opts.refresh === false ? stewardShellDomain.boa
 // 焦点线程 —— 这一半由控制器在切视角那一拍里提供（pendingOpenThreadId，拍旧帧前同步问、问完即清），
 // 否则管家→工作台的主路径上标题共享元素永远挂不上名（用户 2026-09-14 走查）。
 const appFrame = createAppFrame({
-  applyShellMode,
+  applyShellMode, onRailChanged: () => stewardShellDomain.board.renderRail(),
   intendedMode: () => (shellModeController.intendedShellMode ? shellModeController.intendedShellMode() : ''),
   sharedThreadId: () => {
     const focus = stewardShellGuard ? String(stewardShellGuard.board.focusThreadId() || '') : '';
@@ -1036,7 +1036,7 @@ function bindEvents() {
   $('sessionSearch').oninput = scheduleSessionSearch;
   $('bulkCleanupBtn').onclick = () => openBulkCleanupModal();
   $('threadBatchBtn').onclick = () => openThreadBatchModal();
-  $('openSettingsBtn').onclick = () => openModal('settingsModal');
+  $('archiveSettingsBtn').onclick = $('openSettingsBtn').onclick = () => openModal('settingsModal');
   $('helpBtn').onclick = () => openModal('helpModal');
   initHelpEntries(); // 118d: 齿轮菜单里的「帮助」(手册/管理员手册/重开引导/看日志/打开数据目录)与设置页「?」
   // 121-K4：手动折叠左栏这件事整条退役 —— 左栏进了外框、两视角共用，宽度由 §7.3 的容器查询决定

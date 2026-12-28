@@ -448,6 +448,37 @@ function customModelIdSet() {
   for (const id of (state.config.knownModels || [])) { const v = String(id || '').trim(); if (v) ids.add(v); }
   return ids;
 }
+function bindArchiveSearch() {
+  const search = $('settingsSearch');
+  if (!search || search.oninput) return;
+  const tabs = $('settingsTabs');
+  search.oninput = () => {
+    const query = search.value.trim().toLowerCase();
+    tabs.classList.toggle('searching', Boolean(query));
+    let found = false;
+    for (const button of tabs.querySelectorAll('button[data-stab]')) {
+      const panel = $('stab-' + button.dataset.stab);
+      const labels = Array.from(panel?.querySelectorAll('h2,h3,h4,label,summary') || [], node => node.textContent);
+      button.hidden = !!query && ![button.textContent, ...labels].some(text => text.toLowerCase().includes(query));
+      if (!button.hidden) found = true;
+    }
+    $('settingsNoMatch').hidden = found;
+  };
+  search.onkeydown = event => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      tabs.querySelector('button[data-stab]:not([hidden])')?.click();
+    }
+  };
+  tabs.addEventListener('click', event => {
+    if (event.target.closest('[data-stab]') && search.value) {
+      search.value = '';
+      search.oninput();
+    }
+  });
+}
+
+
 function appendEffortControl(container, close) {
   const providerMode = isProviderMode();
   const provider = activeProvider();
@@ -919,6 +950,7 @@ function openSettingsNavGroupFor(stabName) {
 }
 let _settingsNavWired = false;
 function ensureSettingsNavWiring() {
+  bindArchiveSearch();
   if (_settingsNavWired) return;
   const tabs = document.getElementById('settingsTabs');
   if (!tabs) return;

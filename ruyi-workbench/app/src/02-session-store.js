@@ -2850,7 +2850,7 @@ const ThreadBatchProposals = (() => {
 // Pure configuration update shared by the asynchronous remembered-route writer
 // and configuration-patch commits that already own the config write lock.
 function rememberLastUsedEngineRouteInConfig(current, nextRoute) {
-  const clean = normalizeSessionEngineRoute(nextRoute);
+  const clean = sanitizeLastUsedEngineRoute(nextRoute);
   if (!clean || JSON.stringify(normalizeSessionEngineRoute(current.lastUsedEngineRoute)) === JSON.stringify(clean)) return false;
   current.lastUsedEngineRoute = clean;
   return true;
@@ -2858,7 +2858,7 @@ function rememberLastUsedEngineRouteInConfig(current, nextRoute) {
 // ifNoneChosen: a choice for one thread. It says something about new threads only while nobody has chosen a model for them.
 async function rememberLastUsedEngineRoute(nextRoute, knownConfig, { ifNoneChosen = false } = {}) {
   try {
-    const clean = normalizeSessionEngineRoute(nextRoute);
+    const clean = sanitizeLastUsedEngineRoute(nextRoute);
     if (!clean) return false;
     const wanted = JSON.stringify(clean);
     if (knownConfig && typeof knownConfig === 'object'

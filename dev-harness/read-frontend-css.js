@@ -63,6 +63,7 @@ const CSS_PAYLOAD_GROUPS = Object.freeze([
   // .quiet-card classes). Appended last for the same reason.
   'css/views/migration.css',
   'css/views/hyperlink.css',
+  'css/views/archive-workbench.css',
 ]);
 const CSS_ROUTES = Object.freeze(CSS_PAYLOAD_GROUPS.flatMap(group => Array.isArray(group) ? group : [group]));
 const CSS_COMPAT_ROUTES = Object.freeze(['css/views/chat.css']);
@@ -154,7 +155,8 @@ const CSS_COMPAT_ROUTES = Object.freeze(['css/views/chat.css']);
 // 合并（两边的前值 3bc8204f… 与 9a7f5e92…）：css/components/chat-composer.css  = MERGE_HEAD；css/views/steward-shell.css = HEAD；css/views/steward-conversation.css = HEAD。按 HEAD 和 MERGE_HEAD 的各层重算，两个前值都复现（算法自证已做），重钉。
 // 合并（两边的前值 9ebda8e7… 与 9a7f5e92…）：css/components/chat-composer.css  = MERGE_HEAD；css/views/steward-conversation.css = HEAD。按 HEAD 和 MERGE_HEAD 的各层重算，两个前值都复现（算法自证已做），重钉。
 // 合并（两边的前值 ca1dd3c8… 与 72cf9a04…）：css/views/steward-shell.css = HEAD；css/views/steward-conversation.css。按 HEAD 和 MERGE_HEAD 的各层重算，两个前值都复现（算法自证已做），重钉。
-const LEGACY_STYLES_SHA256 = 'efeaa27570494dcb77585dcd71c1e0db10055594fceb4396bcc3c732bd358ce1';
+// Windows UI (previous efeaa275): layout.css drawer and archive-workbench.css. Verified previous payload against HEAD.
+const LEGACY_STYLES_SHA256 = '0ad1bf3a45c7798c4397b3a9b62a235050484e95a4699d24019e6293599cf08b';
 
 function cssSourceFiles() {
   return CSS_ROUTES.map(route => path.join(PUBLIC, ...route.split('/')));

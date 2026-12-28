@@ -1,3 +1,4 @@
+import { openZoomableImageViewer } from './image-viewer.js';
 'use strict';
 
 import { buildRuyiMark } from './brand-mark.js';
@@ -642,6 +643,10 @@ export function createChatRenderPrimitives(deps = {}) {
     img.alt = host.dataset.alt?.trim() || pictureFile(host);
     img.onerror = () => showPictureNote(host, 'chat.image.failed');
     img.src = dataUri;
+    if (host.tagName === 'BUTTON') host.onclick = event => {
+      event.stopPropagation();
+      openZoomableImageViewer({ name: img.alt, url: dataUri, trigger: host, t, ariaLabel: t('chat.attachmentViewerAria') });
+    };
     host.replaceChildren(img);
   }
   async function drawPicture(host) {
@@ -795,7 +800,7 @@ export function createChatRenderPrimitives(deps = {}) {
       // Badge = colored dot + engine name; the dot/tint color comes from --eng-color set inline here.
       const badge = el('span', 'eng-badge', vis.label);
       badge.style.setProperty('--eng-color', vis.colorVar);
-      head.appendChild(badge);
+      head.append(el('span', 'archive-author', 'Ruyi'), badge);
       const model = meta && meta.model;
       if (model) head.append(el('span', 'eng-model', model));
     } else {
@@ -1107,6 +1112,10 @@ export function createChatRenderPrimitives(deps = {}) {
       host.textContent = '';
       const wrap = el('div', 'tool-image');
       const img = el('img', 'tool-image-img'); img.src = preview.dataUri; img.alt = base; img.loading = 'lazy';
+      img.tabIndex = 0;
+      img.setAttribute('role', 'button');
+      img.onclick = () => openZoomableImageViewer({ name: base, url: preview.dataUri, trigger: img, t, ariaLabel: t('chat.attachmentViewerAria') });
+      img.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); img.click(); } };
       wrap.appendChild(img);
       const toggle = el('button', 'tool-image-toggle', t('chat.toolImage.expand')); toggle.type = 'button';
       toggle.onclick = e => {

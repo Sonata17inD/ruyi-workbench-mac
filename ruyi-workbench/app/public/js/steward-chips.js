@@ -1,7 +1,7 @@
 'use strict';
 import { agentModels } from './model-catalog.js';
 import { providerForSelectedModel, providerModelChoices } from './model-protocol-selection.js';
-import { providerDisplayLabel } from './provider-api-styles.js';
+import { providerDisplayLabel, providerApiStyleMeta, PROVIDER_REASONING_EFFORT_CHOICES } from './provider-api-styles.js';
 
 // 第117波 117d：快切 chip（权限／模型／引擎）。
 //
@@ -593,6 +593,9 @@ export function rerenderAllQuickSwitchChips() {
 // 本来就是给「一处改、全体重画」用的（见上面 128f-⑫ 头注），这里只是多一个触发源。
 try { globalThis.addEventListener('i18n:change', () => { rerenderAllQuickSwitchChips(); }); } catch { /* ignore */ }
 
+const pendingRoutes = new Map();
+export function pendingThreadPreference(id) { return pendingRoutes.get(id); }
+
 export function createQuickSwitchChips({
   api = async () => null,
   t = key => key,
@@ -681,7 +684,24 @@ export function createQuickSwitchChips({
   // ── 唯一的写口：PATCH /api/sessions/:id ────────────────────────────────────────
   // 权限档与引擎路由是【同一个端点、同一种形状】（13d 的 updateSessionMeta 一起处理），所以这里
   // 只有一个函数；抽屉与 117g/117h 都不许自己再写一条。
-  async function patchSession(patch) {
+  function patchSession(patch) {
+    if (!patch.engineRoute || !sessionId) return saveSessionPatch(patch);
+    const id = sessionId;
+    const previous = pendingRoutes.get(id);
+    const save = async () => {
+      if (previous) await previous;
+      if (id !== sessionId) return null;
+      return saveSessionPatch(patch);
+    };
+    const write = save().finally(() => {
+      if (pendingRoutes.get(id) === write) pendingRoutes.delete(id);
+    });
+    pendingRoutes.set(id, write);
+    return write;
+  }
+
+  async function saveSessionPatch(patch) {
+    const owner = sessionId;
     if (!sessionId) return null;
     try {
       const response = await api(`/api/sessions/${encodeURIComponent(sessionId)}`, {
@@ -692,6 +712,7 @@ export function createQuickSwitchChips({
         note(t('stewardShell.chips.changeFailed', { error: apiErrorWords((response && response.error) || 'failed', t) }), 'err');
         return null;
       }
+      if (owner !== sessionId) return null;
       session = response.session || session; const first = patch.engineRoute && noteFirstChoice(config(), session.engineRoute);
       render();
       note(patch.engineRoute ? t(first ? 'modelChoice.firstSaved' : 'settingsReceipt.threadSaved', { model: String(session.engineRoute?.model || t('stewardShell.chips.modelDefault')) }) : t('stewardShell.chips.changed'));
@@ -839,6 +860,8 @@ export function createQuickSwitchChips({
       route = { ...route, providerId: provider.id };
     }
     closeMenu();
+    const current = session?.engineRoute;
+    if (current?.reasoningEffort && routeKey(current) === routeKey(route)) route.reasoningEffort = current.reasoningEffort;
     return patchSession({ engineRoute: route });
   }
 
@@ -922,7 +945,7 @@ export function createQuickSwitchChips({
     redrawModelMenu = null;   // 这张菜单自己的重画口，登记在下面（draw() 就位之后）
     let route = pickableRoute(session, config());
     // 紧凑模式：引擎收进模型菜单的第一段（同一份 engineOptions，不写第二套判据）。
-    if (compact || route.none) {
+    if (compact || route.none || host?.id === 'threadChips') {
       menu.appendChild(el('p', 'steward-chip-group', t('stewardShell.chips.engine')));
       buildEngineMenu(menu);
       menu.appendChild(el('p', 'steward-chip-group', t('stewardShell.chips.model')));
@@ -1058,7 +1081,7 @@ export function createQuickSwitchChips({
     if (!chip) return;
     const wasOpen = openMenu === chip.menu;
     closeMenu();
-    if (wasOpen || !sessionId) return;
+    if (wasOpen || (!sessionId && !await ensureThread())) return;
     // 补齐会话级事实再开菜单：不补的话紧凑模式下「跟随全局」与「真的定了档」会长得一模一样。
     if (typeof hydrate === 'function' && !hydrated.has(sessionId)) {
       const id = sessionId;
@@ -1128,7 +1151,70 @@ export function createQuickSwitchChips({
     return unanswered ? t('modelChoice.choose') : route.model || t('stewardShell.chips.modelDefault');
   }
 
+  let effortSignature = '';
+  let effortBusy = false;
+  function renderEffort() {
+    if (!effortHost) return;
+    const route = pickableRoute(session, config());
+    const provider = route.engine === 'openai' && config().providers?.find(p => p.id === route.providerId);
+    const anthropic = provider && providerApiStyleMeta(provider.apiStyle).anthropicOptions;
+    const enabled = !provider || (anthropic ? provider.anthropicThinking !== 'off' : provider.reasoning !== false);
+    const choices = route.none || (route.engine === 'openai' && !provider) ? [] :
+      provider ? PROVIDER_REASONING_EFFORT_CHOICES.filter(v => !anthropic || !['none', 'minimal'].includes(v)) :
+      agentCliMeta(route.agentCliType).thinkingEfforts;
+    const selected = session?.engineRoute?.reasoningEffort || '';
+    const fallback = provider ? provider.reasoningEffort : config().claudeThinkingEffort;
+    const signature = JSON.stringify([sessionId, route, enabled, choices, selected, fallback, effortBusy, getLocale()]);
+    if (effortSignature === signature) return;
+    effortSignature = signature;
+    effortHost.replaceChildren();
+    effortHost.hidden = !choices.length;
+    if (effortHost.hidden) return;
+    effortHost.appendChild(el('span', 'effort-label', t('archive.effort')));
+    if (!enabled) {
+      effortHost.appendChild(el('span', 'effort-disabled', t('archive.off')));
+      return;
+    }
+    for (const value of choices) {
+      const choice = el('button', 'effort-option', t(value ? 'provider.reasoningEffort.' + value : 'archive.default'));
+      choice.type = 'button';
+      choice.dataset.effort = value;
+      choice.disabled = effortBusy;
+      choice.setAttribute('aria-pressed', String(value === selected));
+      if (!value) choice.title = t('archive.inheritEffort') + ' · ' + t('provider.reasoningEffort.' + (fallback || 'default'));
+      choice.onclick = async () => {
+        if (effortBusy || value === selected) return;
+        effortBusy = true;
+        renderEffort();
+        try {
+          if (!sessionId && !await ensureThread()) return;
+          const actual = pickableRoute(session, config());
+          if (!actual.none) await patchSession({ engineRoute: { ...actual, reasoningEffort: value } });
+        } finally {
+          effortBusy = false;
+          renderEffort();
+          if (doc().activeElement === doc().body) effortHost.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+        }
+      };
+      effortHost.appendChild(choice);
+    }
+  }
+
+  async function ensureThread() {
+    if (sessionId) return true;
+    if (!effortHost || !modelMenuExtras?.createSession) return false;
+    try {
+      const created = await modelMenuExtras.createSession();
+      return Boolean(created?.id && created.id === sessionId);
+    } catch (error) {
+      note(apiErrorWords(error, t), 'err');
+      return false;
+    }
+  }
+
+
   function render() {
+    renderEffort();
     for (const [kind, chip] of chips) {
       const value = valueFor(kind);
       // 值没变就不写：左栏复用行每拍都会 setSession 一次（steward-board.js 的 railRowChips），同值重写也是一次 DOM 变更。
@@ -1143,7 +1229,7 @@ export function createQuickSwitchChips({
       // 整枚芯片(「权限 跟随全局默认」)在窄栏里会被截成「…」:title 放在按钮上,悬停在名称或值上都看得到全文。
       const chipTitle = chip.keyLabel ? `${chip.keyLabel.textContent} ${value}` : value;
       if (chip.button.title !== chipTitle) chip.button.title = chipTitle;
-      chip.button.disabled = !sessionId;
+      chip.button.disabled = effortBusy || (!sessionId && !(effortHost && modelMenuExtras?.createSession));
       chip.button.classList.toggle('is-pinned', kind === 'permission' && Boolean(session && session.permissionMode));
     }
   }
@@ -1202,12 +1288,16 @@ export function createQuickSwitchChips({
     return wrap;
   }
 
-  function mount(container) {
+  let effortHost = null;
+  function mount(container, composerModel, effort) {
+    effortHost = effort;
     if (!container || !doc()) return null;
     host = container;
     chips.clear();
     while (host.firstChild) host.removeChild(host.firstChild);
-    host.append(buildChip('permission', 'stewardShell.chips.permission'), buildChip('model', 'stewardShell.chips.model'));
+    host.appendChild(buildChip('permission', 'stewardShell.chips.permission'));
+    if (composerModel) composerModel.replaceChildren();
+    (composerModel || host).appendChild(buildChip('model', 'stewardShell.chips.model'));
     if (!compact) host.appendChild(buildChip('engine', 'stewardShell.chips.engine'));
     render();
     return host;
