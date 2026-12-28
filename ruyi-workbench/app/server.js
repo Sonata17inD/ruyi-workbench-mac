@@ -87848,7 +87848,7 @@ const agentWakeAttempted = new Map();  // sessionId -> Set(账本 job id):已经
 const agentWakeChain = new Map();      // sessionId -> 自上一条用户消息以来的连续唤醒次数
 // 后台【命令】的连续唤醒有上限(代理没有):起一条命令太便宜 —— 到时限就被收掉的开发服务器、每次被叫醒都再起一条命令的模型,
 // 会在没人看着时一轮一轮花钱。超过之后输出照旧留在账本里,随用户下一句话送达。
-const COMMAND_WAKE_MAX = 5;
+const COMMAND_WAKE_MAX = 30;
 const commandWakeChain = new Map();    // sessionId -> 自上一条用户消息以来只由后台命令引起的唤醒次数
 const agentWakeSuppressed = new Set(); // sessionId:用户叫停 / 撤回过,在下一个非唤醒回合起手之前不再自动唤醒
 // 叫醒的那一回合自己也会撞上服务商故障。信封这时已经进了对话、不会再触发唤醒,修前线程从此没有下文。隔一会儿再试,最多三次;
