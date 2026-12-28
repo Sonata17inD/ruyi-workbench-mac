@@ -471,6 +471,8 @@ body::before { display: none; }
 #messages .archive-author::before { content:''; display:inline-block; vertical-align:middle; width:18px; height:12px; margin-right:7px; }
 #messages .when,#messages .eng-model,#messages .eng-badge { color:var(--muted); }
 #messages :is(.turn-record, .turn-summary) { width: fit-content; max-width: 100%; border: 0; border-inline-start: 2px solid var(--line-2); border-radius: 0; background: transparent; }
+/* An inline-size container cannot derive its width from its contents. */
+#messages .turn-summary { width: min(100%, 760px); min-width: 0; box-sizing: border-box; }
 #messages .turn-record[open] { width: min(100%, 64ch); }
 #messages .turn-summary-head, #messages .turn-record-body { border: 0; }
 #messages .turn-summary-head { padding-bottom: 0; }
@@ -645,6 +647,19 @@ body::before { display: none; }
 #composerModel .steward-chip-list { flex-shrink: 0; }
 #composerEffort { overflow-x: auto; }
 #threadHead .thread-options-body { z-index: 10; }
+/* The thread popover owns scrolling. Its submenus expand below both triggers. */
+#threadChips:has(.steward-chip-menu:not([hidden])) { flex: 1 0 100%; width: 100%; }
+#threadChips .steward-chip-wrap { display: contents; }
+#threadChips .steward-chip { max-width: 100%; min-width: 0; }
+#threadChips .steward-chip-menu {
+  position: static; flex: 0 0 100%; order: 1; min-width: 0; width: 100%;
+  max-height: none; overflow: visible; box-sizing: border-box; box-shadow: none;
+  padding: 5px; margin: 4px 0; background: var(--bg);
+}
+.steward-chip-menu > .steward-chip-option { flex-shrink: 0; }
+#threadChips .steward-chip-option { align-items: flex-start; height: auto; padding: 8px 10px; line-height: 1.45; overflow-wrap: anywhere; }
+#threadChips .steward-chip-option-hint { font-weight: 400; line-height: 1.45; white-space: normal; }
+#threadChips .steward-chip-option[aria-checked="true"] { background: var(--accent-soft); }
 @media (max-width: 980px) {
   #appFrame:not(.rail-board) .app-body, #appFrame.rail-board .app-body { --rail-w: 0px; }
 }
@@ -699,7 +714,7 @@ body::before { display: none; }
 #appFrame .tool-pane .tool-tabs { background:var(--panel-2); border:1px solid var(--line); border-radius:7px; padding:4px; }
 #appFrame .tool-pane .tool-tabs .active { background:var(--panel); color:var(--accent); border-color:var(--line); }
 #appFrame .tool-pane :is(.btn,.ghost) { border-radius:5px; }
-#appFrame .thread-options-body { max-width:calc(100vw - 32px); max-height:70vh; overflow:auto; background:var(--panel); border-color:var(--line); }
+#appFrame .thread-options-body { max-width:calc(100vw - 32px); max-height:calc(100dvh - var(--topbar-height) - 20px); overflow:auto; overscroll-behavior:contain; background:var(--panel); border-color:var(--line); }
 #appFrame .thread-options[open] summary { color:var(--accent); }
 #appFrame .composer-box, #appFrame #stewardComposer { border:1px solid var(--line-2); border-radius:10px; background:var(--panel); box-shadow:0 3px 10px #11182706; }
 #appFrame .composer-box:focus-within, #appFrame #stewardComposer:focus-within { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft); }

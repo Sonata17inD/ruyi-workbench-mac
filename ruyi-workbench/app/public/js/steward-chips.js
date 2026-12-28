@@ -155,6 +155,7 @@ function chipMenuClipBounds(menu) {
 function placeChipMenu(menu) {
   if (!menu || menu.hidden || typeof menu.getBoundingClientRect !== 'function') return;
   try {
+    if (menu.closest?.('#threadChips')) return; // Inline inside the scrollable thread options.
     menu.classList.remove('is-flip-up');
     menu.style.maxHeight = '';
     // 量的是菜单真正的包含块（offsetParent：top:100% / bottom:100% 相对的那一层），不是外面那层 wrap ——

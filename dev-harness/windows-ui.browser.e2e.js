@@ -39,11 +39,50 @@ const { startBrowserFixture } = require('./lib/browser-fixture');
     assert.ok(requests.some(body => body.reasoning_effort === 'high'));
     const saved = await fx.request('GET', '/api/sessions/' + id);
     assert.equal(saved.json.session.engineRoute.reasoningEffort, 'high');
+    const summary = await fx.evaluate(`(async () => {
+      const { createSessionExperienceDomain } = await import('/js/session-experience.js');
+      const card = createSessionExperienceDomain().turnSummaryCard({
+        turnSeq: 7, commands: 12, filesChanged: [{ path: 'C:/synthetic/report.txt', op: 'modify', revertible: true, entrySeq: 1 }]
+      });
+      document.querySelector('#messages .message.assistant .bubble').appendChild(card);
+      const width = card.offsetWidth, expanded = card.offsetHeight;
+      card.querySelector('.ts-toggle').click();
+      const collapsed = card.offsetHeight;
+      card.remove();
+      return { width, expanded, collapsed };
+    })()`);
+    assert.ok(summary.width > 250 && summary.expanded < 200, JSON.stringify(summary));
+    assert.ok(summary.collapsed < 80 && summary.collapsed < summary.expanded);
     await click('#newSessionBtn');
     await wait('window.state.currentSession.id !== ' + JSON.stringify(id));
     assert.ok(await fx.evaluate('!window.state.currentSession.engineRoute?.reasoningEffort && !window.state.config.providers[0].reasoningEffort'));
     await click('.thread-options summary');
     await wait('document.querySelector("#threadChips button").getBoundingClientRect().width > 0');
+    for (const width of [1488, 760, 480]) {
+      await fx.resize(width, 840);
+      await click('#threadChips [data-chip="permission"]');
+      await wait('document.querySelector("#threadChips .steward-chip-menu:not([hidden])")');
+      const metrics = await fx.evaluate(`(() => {
+        const menu = document.querySelector('#threadChips .steward-chip-menu:not([hidden])');
+        const rows = [...menu.querySelectorAll('.steward-chip-option')];
+        const rect = menu.getBoundingClientRect();
+        return { count: rows.length, compressed: rows.filter(r => r.scrollHeight > r.clientHeight + 1).length,
+          top: rect.top, bottom: rect.bottom, width: rect.width, overflow: menu.scrollWidth - menu.clientWidth };
+      })()`);
+      assert.ok(metrics.count >= 5 && metrics.width > 200);
+      assert.equal(metrics.compressed, 0, 'permission rows must not overlap at ' + width);
+      assert.equal(metrics.overflow, 0);
+      assert.ok(metrics.top > 0);
+      assert.ok(await fx.evaluate(`(() => {
+        const row = [...document.querySelectorAll('#threadChips .steward-chip-menu:not([hidden]) .steward-chip-option')].at(-1);
+        row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        const r = row.getBoundingClientRect();
+        return row.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
+      })()`), 'last permission must be reachable');
+      await fx.escape();
+      await wait('!document.querySelector("#threadChips .steward-chip-menu:not([hidden])")');
+    }
+    await fx.resize(1280,900);
     await click('.thread-options summary');
     await click('#railBoardBtn');
     await wait('document.getElementById("appFrame").classList.contains("rail-board")');
