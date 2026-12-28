@@ -3033,10 +3033,19 @@ export function createStewardConversation({
       cardRow = showEngineProblem(async () => { syncEngineGate(); await ensureVisit(); }, { message: t('stewardShell.chat.engineNeedsOpenAi') });
       return;
     }
-    const row = cardRow = appendSteward(t('stewardShell.chat.needModel'), '');
+    const row = cardRow = appendRow('ruyi');
     if (!row) return;
-    row.appendChild(el('p', 'steward-say', t('stewardShell.chat.needModelHow')));
+    row.classList.add('model-welcome');
+    moveAvatarTo(row);
+    // This setup prompt can precede the saved locale. Keep it translatable without replaying a visit.
+    for (const key of ['stewardShell.chat.needModel', 'stewardShell.chat.needModelHow']) {
+      const line = el('p', 'steward-say', t(key));
+      line.dataset.i18n = key;
+      row.appendChild(line);
+    }
     renderActs(row, [{ kind: STEWARD_ONBOARDING_ACT, label: t('stewardShell.chat.connectModel'), primary: true }]);
+    const connect = row.querySelector?.('.steward-act.is-primary');
+    if (connect) connect.dataset.i18n = 'stewardShell.chat.connectModel';
   }
   function ensureVisit() {
     if (entered) return null;

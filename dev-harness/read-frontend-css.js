@@ -156,7 +156,7 @@ const CSS_COMPAT_ROUTES = Object.freeze(['css/views/chat.css']);
 // 合并（两边的前值 9ebda8e7… 与 9a7f5e92…）：css/components/chat-composer.css  = MERGE_HEAD；css/views/steward-conversation.css = HEAD。按 HEAD 和 MERGE_HEAD 的各层重算，两个前值都复现（算法自证已做），重钉。
 // 合并（两边的前值 ca1dd3c8… 与 72cf9a04…）：css/views/steward-shell.css = HEAD；css/views/steward-conversation.css。按 HEAD 和 MERGE_HEAD 的各层重算，两个前值都复现（算法自证已做），重钉。
 // Windows UI (previous efeaa275): layout.css drawer and archive-workbench.css. Verified previous payload against HEAD.
-const LEGACY_STYLES_SHA256 = '0ad1bf3a45c7798c4397b3a9b62a235050484e95a4699d24019e6293599cf08b';
+const LEGACY_STYLES_SHA256 = '1a33307a45ad1d9ac9cb2f7d8a182d14aa2862c3d712fca460424432a55a1b2e';
 
 function cssSourceFiles() {
   return CSS_ROUTES.map(route => path.join(PUBLIC, ...route.split('/')));

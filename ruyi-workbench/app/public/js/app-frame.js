@@ -266,7 +266,7 @@ export function createAppFrame({
       };
       document_.addEventListener('click', event => {
         if (indexToggle.contains(event.target) || !frame().classList.contains('index-open')) return;
-        if (!rail.contains(event.target) || event.target.closest('.steward-board-thread-title, .rail-pocket-item, #archiveSettingsBtn, #newSessionBtn')) setIndex(false);
+        if (!rail.contains(event.target) || event.target.closest('.steward-board-thread-title, .rail-pocket-item, .lens-btn, #archiveSettingsBtn, #newSessionBtn')) setIndex(false);
       });
       document_.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229 || !frame().classList.contains('index-open')) return;

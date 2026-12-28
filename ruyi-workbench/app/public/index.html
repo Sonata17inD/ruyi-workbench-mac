@@ -117,14 +117,7 @@
         <div class="tb-left">
           <button id="railIndexToggle" type="button" class="icon-btn" data-icon="menu" aria-controls="sidebar" aria-expanded="false" data-i18n-attr="aria-label:archive.threadList;title:archive.threadList"></button>
           <span class="archive-wordmark" aria-label="Ruyi"><i aria-hidden="true"></i>Ruyi</span>
-          <div class="lens-seg" id="lensSeg" data-on="steward" role="group"
-               aria-label="视角" data-i18n-attr="aria-label:shell.lens.label">
-            <span class="lens-thumb" aria-hidden="true"></span>
-            <button type="button" class="lens-btn" data-lens="steward" data-icon="lensSteward" data-icon-size="15"
-                    aria-pressed="true"><span data-i18n="shell.lens.steward">管家</span></button>
-            <button type="button" class="lens-btn" data-lens="classic" data-icon="lensWork" data-icon-size="15"
-                    aria-pressed="false"><span data-i18n="shell.lens.classic">工作台</span></button>
-          </div>
+          <span class="archive-version">3.4</span>
         </div>
         <div class="tb-mid">
           <button id="workspacePicker" class="workspace-picker" title="工作文件夹" aria-label="选择工作文件夹" data-i18n-attr="aria-label:workspace.select">
@@ -251,6 +244,14 @@
       <!-- ============ 左栏：任务索引（两视角共用的同一份 DOM；§2.3） ============ -->
       <!-- The same rail serves both views and opens as a drawer on smaller screens. -->
       <aside class="sidebar task-rail" id="sidebar" data-testid="sidebar">
+          <div class="lens-seg" id="lensSeg" data-on="steward" role="group"
+               aria-label="视角" data-i18n-attr="aria-label:shell.lens.label">
+            <span class="lens-thumb" aria-hidden="true"></span>
+            <button type="button" class="lens-btn" data-lens="steward" data-icon="lensSteward" data-icon-size="15"
+                    aria-pressed="true"><span data-i18n="shell.lens.steward">管家</span></button>
+            <button type="button" class="lens-btn" data-lens="classic" data-icon="lensWork" data-icon-size="15"
+                    aria-pressed="false"><span data-i18n="shell.lens.classic">工作台</span></button>
+          </div>
         <div class="rail-head">
           <h2 class="rail-title"><span data-i18n="rail.title">任务</span><span id="railCount" class="rail-count num"></span></h2>
           <div class="search-wrap">

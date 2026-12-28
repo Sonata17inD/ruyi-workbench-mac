@@ -14,7 +14,7 @@ $ruyiRoot   = Split-Path -Parent $desktopDir
 $src        = Join-Path $desktopDir 'RuyiDesktop.cs'
 $manifest   = Join-Path $desktopDir 'app.manifest'
 $loaderSrc  = Join-Path $desktopDir 'WebView2Loader.dll'
-$iconSrc    = Join-Path $desktopDir 'ruyi.ico'
+$iconSrc    = Join-Path $desktopDir 'windows-ui.ico'
 $outExe     = Join-Path $ruyiRoot 'RuyiDesktop.exe'
 $loaderDst  = Join-Path $ruyiRoot 'WebView2Loader.dll'
 
@@ -27,9 +27,9 @@ if (-not (Test-Path -LiteralPath $loaderSrc)) {
 }
 
 Write-Host "[Ruyi] Compiling RuyiDesktop.cs ..."
-# ruyi.ico is written by dev-harness/brand-generate.js. It is the icon of the file, and the picture that the
+# windows-ui.ico uses the Mac tile from app/public/brand. It is the icon of the file, and the picture that the
 # window, its title line and the tray take at the size Windows asks for.
-if (-not (Test-Path -LiteralPath $iconSrc)) { throw "ruyi.ico missing: $iconSrc (run node dev-harness/brand-generate.js)" }
+if (-not (Test-Path -LiteralPath $iconSrc)) { throw "windows-ui.ico missing: $iconSrc" }
 & $csc @('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
   '/r:System.dll','/r:System.Core.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll',
   '/r:System.Web.Extensions.dll',

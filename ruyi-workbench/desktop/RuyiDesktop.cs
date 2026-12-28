@@ -493,13 +493,13 @@ namespace RuyiDesktop
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             bool light = Parent is TitlePanel && ((TitlePanel)Parent).LightTheme;
             Color hoverBg = kind == CaptionKind.Close ? Color.FromArgb(232, 17, 35)
-                : (light ? Color.FromArgb(223, 229, 238) : Color.FromArgb(38, 50, 78));
+                : (light ? Color.FromArgb(226, 221, 206) : Color.FromArgb(40, 56, 60));
             if (hovered)
             {
                 using (var b = new SolidBrush(hoverBg)) g.FillRectangle(b, ClientRectangle);
             }
             Color fg = (hovered && kind == CaptionKind.Close) ? Color.White
-                : (light ? Color.FromArgb(55, 65, 81) : Color.FromArgb(207, 216, 236));
+                : (light ? Color.FromArgb(55, 65, 81) : Color.FromArgb(243, 237, 222));
             using (var pen = new Pen(fg, 1f))
             {
                 int cx = Width / 2, cy = Height / 2;
@@ -515,7 +515,7 @@ namespace RuyiDesktop
                 {
                     // 还原字形：前后交叠双方框（前框用底色填充遮挡后框线条）
                     g.DrawRectangle(pen, cx - 2, cy - 6, 8, 8);
-                    using (var mask = new SolidBrush(hovered ? hoverBg : (light ? Color.FromArgb(238, 242, 248) : Color.FromArgb(16, 26, 48))))
+                    using (var mask = new SolidBrush(hovered ? hoverBg : (light ? Color.FromArgb(250, 248, 241) : Color.FromArgb(25, 38, 43))))
                         g.FillRectangle(mask, cx - 5, cy - 3, 9, 8);
                     g.DrawRectangle(pen, cx - 5, cy - 3, 8, 8);
                 }
@@ -593,12 +593,12 @@ namespace RuyiDesktop
             Graphics g = e.Graphics;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             var body = new Rectangle(0, 0, Width, Height);
-            Color top = light ? Color.FromArgb(255, 255, 255) : Color.FromArgb(17, 26, 48);
-            Color bottom = light ? Color.FromArgb(243, 245, 249) : Color.FromArgb(14, 21, 38);
+            Color top = light ? Color.FromArgb(250, 248, 241) : Color.FromArgb(25, 38, 43);
+            Color bottom = light ? Color.FromArgb(250, 248, 241) : Color.FromArgb(25, 38, 43);
             using (var bg = new System.Drawing.Drawing2D.LinearGradientBrush(body, top, bottom, 90f))
                 g.FillRectangle(bg, body);
-            Color edge = light ? Color.FromArgb(90, 168, 130, 47) : Color.FromArgb(71, 245, 196, 81);
-            using (var pen = new Pen(edge)) // 品牌金底边
+            Color edge = light ? Color.FromArgb(206, 200, 185) : Color.FromArgb(60, 76, 80);
+            using (var pen = new Pen(edge)) // 窗口分隔线
                 g.DrawLine(pen, 0, Height - 1, Width, Height - 1);
 
             int x = 10;
@@ -609,14 +609,14 @@ namespace RuyiDesktop
             using (var smallFont = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Regular))
             {
                 const string title = "如意工作台 Ruyi Workbench";
-                Color ink = light ? Color.FromArgb(31, 41, 55) : Color.FromArgb(207, 216, 236);
-                Color muted = light ? Color.FromArgb(107, 114, 128) : Color.FromArgb(142, 160, 191);
+                Color ink = light ? Color.FromArgb(33, 31, 27) : Color.FromArgb(243, 237, 222);
+                Color muted = light ? Color.FromArgb(101, 97, 83) : Color.FromArgb(174, 182, 173);
                 TextRenderer.DrawText(g, title, titleFont,
                     new Point(x, (Height - TextRenderer.MeasureText(g, title, titleFont).Height) / 2), ink);
                 x += TextRenderer.MeasureText(g, title, titleFont).Width + 12;
 
                 Color dotColor = statusOk
-                    ? (light ? Color.FromArgb(23, 138, 94) : Color.FromArgb(57, 208, 160))
+                    ? (light ? Color.FromArgb(183, 65, 27) : Color.FromArgb(237, 185, 88))
                     : muted;
                 using (var dotBrush = new SolidBrush(dotColor))
                     g.FillEllipse(dotBrush, x, (Height - 7) / 2, 7, 7);
@@ -709,7 +709,7 @@ namespace RuyiDesktop
             Text = "如意工作台 Ruyi Workbench";
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
-            BackColor = Color.FromArgb(14, 21, 38); // 墨底，首帧不闪白
+            BackColor = Color.FromArgb(25, 38, 43); // 墨底，首帧不闪白
             MinimumSize = new Size(760, 480);
             var area = Screen.GetWorkingArea(this);
             Size = new Size(Math.Min(1280, area.Width * 4 / 5), Math.Min(820, area.Height * 4 / 5));
@@ -1319,7 +1319,7 @@ namespace RuyiDesktop
             themeApplied = true;
             themeLight = light;
             titlePanel.SetLight(light);
-            Color bg = light ? Color.FromArgb(243, 245, 249) : Color.FromArgb(14, 21, 38);
+            Color bg = light ? Color.FromArgb(250, 248, 241) : Color.FromArgb(25, 38, 43);
             BackColor = bg;
             webPanel.BackColor = bg;
         }

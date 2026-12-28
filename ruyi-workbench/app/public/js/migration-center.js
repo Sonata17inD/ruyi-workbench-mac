@@ -515,7 +515,7 @@ export function bindMigrationCenter({ openIntegrations = () => {}, promptDelayMs
       host = el('div');
       host.id = MIGRATION_CARD_HOST_ID;
       host.setAttribute('aria-live', 'polite');
-      (doc.getElementById('appFrame') || doc.body).appendChild(host);
+      (doc.getElementById('appNotices') || doc.getElementById('appFrame') || doc.body).appendChild(host);
     }
     return host;
   }
@@ -538,7 +538,9 @@ export function bindMigrationCenter({ openIntegrations = () => {}, promptDelayMs
     card.setAttribute('role', 'status');
     card.appendChild(el('span', 'quiet-card-dot migration-card-dot'));
     const body = el('div', 'quiet-card-body');
-    body.appendChild(el('div', 'quiet-card-title', t('migration.card.title')));
+    const heading = el('div', 'quiet-card-title', t('migration.card.title'));
+    heading.dataset.i18n = 'migration.card.title';
+    body.appendChild(heading);
     body.appendChild(el('div', 'quiet-card-line', cardLine((s.prompt && s.prompt.counts) || {}) || t('migration.card.generic')));
     const actions = el('div', 'quiet-card-actions');
     const go = button(t('migration.card.go'), 'quiet-card-btn quiet-card-btn-go', async () => {
@@ -549,11 +551,13 @@ export function bindMigrationCenter({ openIntegrations = () => {}, promptDelayMs
       const root = doc.getElementById(MIGRATION_CENTER_ID);
       if (root && typeof root.scrollIntoView === 'function') root.scrollIntoView({ block: 'start' });
     });
+    go.dataset.i18n = 'migration.card.go';
     go.dataset.migrationCard = 'go';
     const later = button(t('migration.card.later'), 'quiet-card-btn quiet-card-btn-later', () => {
       removeCard();
       void apply({ markSeen: true });
     });
+    later.dataset.i18n = 'migration.card.later';
     later.dataset.migrationCard = 'later';
     actions.append(go, later);
     body.appendChild(actions);
